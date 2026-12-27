@@ -21,6 +21,8 @@ struct FXParameters
     float lowCutHz = 180.0f;
     float highCutHz = 8000.0f;
 
+    float outputGainDb = 0.0f;
+
     bool wetOnly = true;
     double hostBpm = 120.0;
 
@@ -37,6 +39,7 @@ struct FXParameters
             && filterEnabled == other.filterEnabled
             && std::abs (lowCutHz - other.lowCutHz) < 0.1f
             && std::abs (highCutHz - other.highCutHz) < 0.1f
+            && std::abs (outputGainDb - other.outputGainDb) < 0.05f
             && wetOnly == other.wetOnly
             && std::abs (hostBpm - other.hostBpm) < 0.05;
     }
@@ -75,6 +78,7 @@ public:
 
 private:
     static float softClipSafety (float sample) noexcept;
+    static float echoWarmth (float sample) noexcept;
     static double computeDynamicTailSeconds (const FXParameters& params, double minTailSeconds) noexcept;
     static void applyFadeOut (juce::AudioBuffer<float>& buffer, double sampleRate, double fadeOutMs) noexcept;
     static void autoTrimTrailingSilence (juce::AudioBuffer<float>& buffer,
@@ -85,14 +89,23 @@ private:
 
     double currentSampleRate = 44100.0;
     int maxDelaySamples = 176400;
+    int maxPreDelaySamples = 4096;
 
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLineL { 176400 };
     juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delayLineR { 176400 };
+
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> revPreDelayL { 8192 };
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> revPreDelayR { 8192 };
 
     juce::dsp::StateVariableTPTFilter<float> lowCutL;
     juce::dsp::StateVariableTPTFilter<float> lowCutR;
     juce::dsp::StateVariableTPTFilter<float> highCutL;
     juce::dsp::StateVariableTPTFilter<float> highCutR;
+
+    juce::dsp::StateVariableTPTFilter<float> revLowCutL;
+    juce::dsp::StateVariableTPTFilter<float> revLowCutR;
+    juce::dsp::StateVariableTPTFilter<float> revHighCutL;
+    juce::dsp::StateVariableTPTFilter<float> revHighCutR;
 
     juce::dsp::Reverb reverb;
     juce::AudioBuffer<float> reverbScratch;

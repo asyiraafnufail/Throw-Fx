@@ -53,6 +53,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress& key) override;
 
 private:
     using SliderAttachment   = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -72,6 +73,7 @@ private:
     void configurePillToggle (juce::ToggleButton& button, juce::Colour accent);
     static void setPercentFormatter (juce::Slider& slider);
     static void setFrequencyFormatter (juce::Slider& slider);
+    static void setDecibelFormatter (juce::Slider& slider);
 
     ThrowFXLookAndFeel lookAndFeel;
     ThrowFXAudioProcessor& audioProcessor;
@@ -113,6 +115,7 @@ private:
     juce::ToggleButton filterEnabledToggle { "ON" };
     juce::Slider lowCutSlider;
     juce::Slider highCutSlider;
+    juce::Slider outputGainSlider;
 
     juce::Label delayTimeLabel;
     juce::Label delayFeedbackLabel;
@@ -121,6 +124,7 @@ private:
     juce::Label reverbMixLabel;
     juce::Label lowCutLabel;
     juce::Label highCutLabel;
+    juce::Label outputGainLabel;
 
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
@@ -138,6 +142,7 @@ private:
     std::unique_ptr<ButtonAttachment>   filterEnabledAtt;
     std::unique_ptr<SliderAttachment>   lowCutAtt;
     std::unique_ptr<SliderAttachment>   highCutAtt;
+    std::unique_ptr<SliderAttachment>   outputGainAtt;
     std::unique_ptr<ButtonAttachment>   wetOnlyAtt;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessorEditor)

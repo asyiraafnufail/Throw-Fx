@@ -52,6 +52,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
         juce::ParameterID { "highCut", 1 }, "High-Cut",
         juce::NormalisableRange<float> (1000.0f, 20000.0f, 1.0f, 0.35f), 8000.0f));
 
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "outputGain", 1 }, "Output",
+        juce::NormalisableRange<float> (-12.0f, 6.0f, 0.1f), 0.0f));
+
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "wetOnly", 1 }, "Wet Only", true));
 
@@ -75,6 +79,7 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
     paramFilterEnabled = apvts.getRawParameterValue ("filterEnabled");
     paramLowCut        = apvts.getRawParameterValue ("lowCut");
     paramHighCut       = apvts.getRawParameterValue ("highCut");
+    paramOutputGain    = apvts.getRawParameterValue ("outputGain");
     paramWetOnly       = apvts.getRawParameterValue ("wetOnly");
 
     startTimerHz (30);
@@ -110,6 +115,7 @@ void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     previewBuffers[1].setSize (2, maxPreviewSamples, false, true, false);
     previewLengthSamples[0].store (0, std::memory_order_release);
     previewLengthSamples[1].store (0, std::memory_order_release);
+    previewProgressNorm.store (-1.0f, std::memory_order_release);
     previewPlayhead = 0;
 
     previewPrepared.store (true, std::memory_order_release);
@@ -118,6 +124,7 @@ void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
 void ThrowFXAudioProcessor::releaseResources()
 {
     previewPlaying.store (false, std::memory_order_release);
+    previewProgressNorm.store (-1.0f, std::memory_order_release);
 }
 
 bool ThrowFXAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -146,6 +153,7 @@ FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
     p.filterEnabled      = paramFilterEnabled != nullptr ? (paramFilterEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.lowCutHz           = paramLowCut != nullptr ? paramLowCut->load (std::memory_order_relaxed) : 180.0f;
     p.highCutHz          = paramHighCut != nullptr ? paramHighCut->load (std::memory_order_relaxed) : 8000.0f;
+    p.outputGainDb       = paramOutputGain != nullptr ? paramOutputGain->load (std::memory_order_relaxed) : 0.0f;
     p.wetOnly            = paramWetOnly != nullptr ? (paramWetOnly->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.hostBpm            = hostBpm.load (std::memory_order_relaxed);
     return p;
@@ -220,11 +228,20 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
             previewPlayhead += toCopy;
             if (previewPlayhead >= totalLen)
+            {
                 previewPlaying.store (false, std::memory_order_release);
+                previewProgressNorm.store (-1.0f, std::memory_order_release);
+            }
+            else
+            {
+                previewProgressNorm.store (std::clamp (static_cast<float> (previewPlayhead) / static_cast<float> (totalLen), 0.0f, 1.0f),
+                                           std::memory_order_release);
+            }
         }
         else
         {
             previewPlaying.store (false, std::memory_order_release);
+            previewProgressNorm.store (-1.0f, std::memory_order_release);
         }
     }
 }
@@ -318,6 +335,7 @@ void ThrowFXAudioProcessor::queuePreviewBuffer (const juce::AudioBuffer<float>& 
     previewLengthSamples[static_cast<size_t> (nextSlot)].store (copyLen, std::memory_order_release);
     previewIsRaw.store (isRaw, std::memory_order_release);
     previewResetRequested.store (true, std::memory_order_release);
+    previewProgressNorm.store (0.0f, std::memory_order_release);
     activePreviewSlot.store (nextSlot, std::memory_order_release);
     previewPlaying.store (true, std::memory_order_release);
 }
@@ -348,6 +366,7 @@ void ThrowFXAudioProcessor::startRawPreview()
 void ThrowFXAudioProcessor::stopPreview() noexcept
 {
     previewPlaying.store (false, std::memory_order_release);
+    previewProgressNorm.store (-1.0f, std::memory_order_release);
 }
 
 juce::StringArray ThrowFXAudioProcessor::getPresetNames()
@@ -386,6 +405,7 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 180.0f);
             setParam ("highCut", 8000.0f);
+            setParam ("outputGain", 0.0f);
             setParam ("wetOnly", 1.0f);
             break;
 
@@ -401,6 +421,7 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 240.0f);
             setParam ("highCut", 6500.0f);
+            setParam ("outputGain", 0.0f);
             setParam ("wetOnly", 1.0f);
             break;
 
@@ -416,6 +437,7 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 220.0f);
             setParam ("highCut", 5500.0f);
+            setParam ("outputGain", 0.0f);
             setParam ("wetOnly", 1.0f);
             break;
 

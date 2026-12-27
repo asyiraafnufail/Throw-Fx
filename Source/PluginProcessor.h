@@ -77,6 +77,7 @@ public:
         return previewPlaying.load (std::memory_order_acquire)
             && previewIsRaw.load (std::memory_order_acquire);
     }
+    float getPreviewProgressNorm() const noexcept { return previewProgressNorm.load (std::memory_order_acquire); }
     void setMutePassThrough (bool shouldMute) noexcept { mutePassThrough.store (shouldMute, std::memory_order_release); }
     bool isMutePassThrough() const noexcept { return mutePassThrough.load (std::memory_order_acquire); }
 
@@ -121,6 +122,7 @@ private:
     std::atomic<bool> previewResetRequested { false };
     std::atomic<bool> mutePassThrough { false };
     std::atomic<bool> previewPrepared { false };
+    std::atomic<float> previewProgressNorm { -1.0f };
     int previewPlayhead = 0;
 
     // Cached raw parameter pointers (pure Throw)
@@ -135,6 +137,7 @@ private:
     std::atomic<float>* paramFilterEnabled = nullptr;
     std::atomic<float>* paramLowCut = nullptr;
     std::atomic<float>* paramHighCut = nullptr;
+    std::atomic<float>* paramOutputGain = nullptr;
     std::atomic<float>* paramWetOnly = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessor)

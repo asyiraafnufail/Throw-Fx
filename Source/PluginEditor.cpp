@@ -6,6 +6,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     : AudioProcessorEditor (&p), audioProcessor (p), dragButton (p)
 {
     setLookAndFeel (&lookAndFeel);
+    setWantsKeyboardFocus (true);
     auto& apvts = audioProcessor.getAPVTS();
 
     // Row 1: Header
@@ -105,6 +106,8 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     setFrequencyFormatter (lowCutSlider);
     configureRotarySlider (highCutSlider, juce::Colour (0xff34d399));
     setFrequencyFormatter (highCutSlider);
+    configureRotarySlider (outputGainSlider, juce::Colour (0xfff59e0b));
+    setDecibelFormatter (outputGainSlider);
 
     configureCaptionLabel (delayTimeLabel, "Time");
     configureCaptionLabel (delayFeedbackLabel, "Feedback");
@@ -113,6 +116,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     configureCaptionLabel (reverbMixLabel, "Mix");
     configureCaptionLabel (lowCutLabel, "Low-Cut");
     configureCaptionLabel (highCutLabel, "High-Cut");
+    configureCaptionLabel (outputGainLabel, "Out");
 
     // APVTS attachments
     echoEnabledAtt   = std::make_unique<ButtonAttachment>   (apvts, "echoEnabled", echoEnabledToggle);
@@ -126,6 +130,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     filterEnabledAtt = std::make_unique<ButtonAttachment>   (apvts, "filterEnabled", filterEnabledToggle);
     lowCutAtt        = std::make_unique<SliderAttachment>   (apvts, "lowCut", lowCutSlider);
     highCutAtt       = std::make_unique<SliderAttachment>   (apvts, "highCut", highCutSlider);
+    outputGainAtt    = std::make_unique<SliderAttachment>   (apvts, "outputGain", outputGainSlider);
     wetOnlyAtt       = std::make_unique<ButtonAttachment>   (apvts, "wetOnly", wetOnlyToggle);
 
     // Sync existing state
@@ -207,6 +212,34 @@ void ThrowFXAudioProcessorEditor::setFrequencyFormatter (juce::Slider& slider)
         return lower.getDoubleValue();
     };
     slider.updateText();
+}
+
+void ThrowFXAudioProcessorEditor::setDecibelFormatter (juce::Slider& slider)
+{
+    slider.textFromValueFunction = [] (double db)
+    {
+        const auto prefix = db > 0.05 ? "+" : "";
+        return prefix + juce::String (db, 1) + " dB";
+    };
+    slider.valueFromTextFunction = [] (const juce::String& text)
+    {
+        return text.trim().removeCharacters ("dbDB+ ").getDoubleValue();
+    };
+    slider.updateText();
+}
+
+bool ThrowFXAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::spaceKey)
+    {
+        if (key.getModifiers().isShiftDown())
+            handleRawPreviewClicked();
+        else
+            handlePreviewClicked();
+        return true;
+    }
+
+    return juce::AudioProcessorEditor::keyPressed (key);
 }
 
 void ThrowFXAudioProcessorEditor::handlePresetSelected()
@@ -331,6 +364,8 @@ void ThrowFXAudioProcessorEditor::updateModuleStates()
     lowCutSlider.setEnabled (fltOn);
     highCutLabel.setEnabled (fltOn);
     highCutSlider.setEnabled (fltOn);
+    outputGainLabel.setEnabled (true);
+    outputGainSlider.setEnabled (true);
 }
 
 void ThrowFXAudioProcessorEditor::timerCallback()
@@ -406,6 +441,25 @@ void ThrowFXAudioProcessorEditor::timerCallback()
                              fxPlaying ? juce::Colour (0xffef4444) : juce::Colour (0xff10b981));
     previewButton.setEnabled (fxPlaying || ready);
 
+    if (rawPlaying)
+    {
+        const auto p = audioProcessor.getPreviewProgressNorm();
+        if (p >= 0.0f)
+        {
+            const auto inN = waveformDisplay.getInMarker();
+            const auto outN = waveformDisplay.getOutMarker();
+            waveformDisplay.setPlayheadNorm (inN + static_cast<double> (p) * (outN - inN));
+        }
+        else
+        {
+            waveformDisplay.setPlayheadNorm (-1.0);
+        }
+    }
+    else
+    {
+        waveformDisplay.setPlayheadNorm (-1.0);
+    }
+
     updateRenderStatusUI();
     updateModuleStates();
 
@@ -467,7 +521,7 @@ void ThrowFXAudioProcessorEditor::paint (juce::Graphics& g)
 
     drawCard (echoCardBounds,   "ECHO (BPM SYNC)");
     drawCard (reverbCardBounds, "REVERB");
-    drawCard (filterCardBounds, "FILTER");
+    drawCard (filterCardBounds, "FILTER & OUT");
 }
 
 void ThrowFXAudioProcessorEditor::resized()
@@ -492,8 +546,8 @@ void ThrowFXAudioProcessorEditor::resized()
     auto fxArea = area.removeFromBottom (142).reduced (14, 6);
     const auto cardGap = 10;
     const auto totalW = fxArea.getWidth() - cardGap * 2;
-    const auto echoW = static_cast<int> (totalW * 0.45f);
-    const auto reverbW = static_cast<int> (totalW * 0.275f);
+    const auto echoW = static_cast<int> (totalW * 0.40f);
+    const auto reverbW = static_cast<int> (totalW * 0.24f);
 
     auto echoCard = fxArea.removeFromLeft (echoW);
     fxArea.removeFromLeft (cardGap);
@@ -532,12 +586,15 @@ void ThrowFXAudioProcessorEditor::resized()
     reverbMixSlider.setBounds (revInner.reduced (2, 0));
 
     auto fltInner = filterCard.withTrimmedTop (26).reduced (6, 4);
-    const auto fltKnobW = fltInner.getWidth() / 2;
+    const auto fltKnobW = fltInner.getWidth() / 3;
     auto lcArea = fltInner.removeFromLeft (fltKnobW);
     lowCutLabel.setBounds (lcArea.removeFromTop (14));
-    lowCutSlider.setBounds (lcArea.reduced (2, 0));
-    highCutLabel.setBounds (fltInner.removeFromTop (14));
-    highCutSlider.setBounds (fltInner.reduced (2, 0));
+    lowCutSlider.setBounds (lcArea.reduced (1, 0));
+    auto hcArea = fltInner.removeFromLeft (fltKnobW);
+    highCutLabel.setBounds (hcArea.removeFromTop (14));
+    highCutSlider.setBounds (hcArea.reduced (1, 0));
+    outputGainLabel.setBounds (fltInner.removeFromTop (14));
+    outputGainSlider.setBounds (fltInner.reduced (1, 0));
 
     // Row 3: Action bar (36 px)
     auto transport = area.removeFromBottom (36).reduced (14, 5);

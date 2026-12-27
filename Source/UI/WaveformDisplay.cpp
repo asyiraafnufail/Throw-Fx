@@ -24,6 +24,7 @@ void WaveformDisplay::setAudioData (const juce::AudioBuffer<float>& buffer, doub
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     viewStartNorm = 0.0;
     viewEndNorm = 1.0;
+    playheadNorm = -1.0;
     rebuildPeaks();
     repaint();
 }
@@ -35,7 +36,18 @@ void WaveformDisplay::setRecordingPreview (const juce::AudioBuffer<float>& buffe
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
     viewStartNorm = 0.0;
     viewEndNorm = 1.0;
+    playheadNorm = -1.0;
     rebuildPeaks();
+    repaint();
+}
+
+void WaveformDisplay::setPlayheadNorm (double norm)
+{
+    const auto next = (norm >= 0.0 && norm <= 1.0) ? norm : -1.0;
+    if ((next < 0.0) == (playheadNorm < 0.0) && std::abs (next - playheadNorm) < 0.0005)
+        return;
+
+    playheadNorm = next;
     repaint();
 }
 
@@ -354,6 +366,18 @@ void WaveformDisplay::paint (juce::Graphics& g)
 
     drawMarker (g, waveArea, rawInX, "IN", juce::Colour (0xff34d399), true);
     drawMarker (g, waveArea, rawOutX, "OUT", juce::Colour (0xfff59e0b), false);
+
+    if (playheadNorm >= 0.0 && playheadNorm <= 1.0)
+    {
+        const auto phX = normToX (playheadNorm);
+        if (phX >= waveArea.getX() && phX <= waveArea.getRight())
+        {
+            g.setColour (juce::Colour (0x4438bdf8));
+            g.drawLine (phX, waveArea.getY(), phX, waveArea.getBottom(), 5.0f);
+            g.setColour (juce::Colour (0xfff8fafc));
+            g.drawLine (phX, waveArea.getY(), phX, waveArea.getBottom(), 1.5f);
+        }
+    }
 
     if (getZoomFactor() > 1.05)
     {

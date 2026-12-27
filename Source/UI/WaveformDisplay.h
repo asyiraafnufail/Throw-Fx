@@ -14,6 +14,7 @@ public:
     void setAudioData (const juce::AudioBuffer<float>& buffer, double sampleRate);
     void setRecordingPreview (const juce::AudioBuffer<float>& buffer, double sampleRate);
     void setMarkers (double inNorm, double outNorm, bool notify = false);
+    void setPlayheadNorm (double norm);
 
     double getInMarker() const noexcept  { return inMarker; }
     double getOutMarker() const noexcept { return outMarker; }
@@ -79,6 +80,7 @@ private:
 
     double inMarker = 0.0;
     double outMarker = 1.0;
+    double playheadNorm = -1.0;
     DragTarget activeDrag = DragTarget::None;
     double selectAnchorNorm = 0.0;
     double panStartViewStart = 0.0;

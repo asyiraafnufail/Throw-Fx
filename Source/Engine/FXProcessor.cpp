@@ -39,6 +39,7 @@ void FXProcessor::prepare (double sampleRate, int maxBlockSize)
     const auto safeBlock = std::max (512, maxBlockSize);
 
     maxDelaySamples = std::max (4096, static_cast<int> (std::ceil (currentSampleRate * 4.5)));
+    maxPreDelaySamples = std::max (512, static_cast<int> (std::ceil (currentSampleRate * 0.05)));
 
     juce::dsp::ProcessSpec monoSpec;
     monoSpec.sampleRate = currentSampleRate;
@@ -50,6 +51,11 @@ void FXProcessor::prepare (double sampleRate, int maxBlockSize)
     delayLineL.prepare (monoSpec);
     delayLineR.prepare (monoSpec);
 
+    revPreDelayL.setMaximumDelayInSamples (maxPreDelaySamples);
+    revPreDelayR.setMaximumDelayInSamples (maxPreDelaySamples);
+    revPreDelayL.prepare (monoSpec);
+    revPreDelayR.prepare (monoSpec);
+
     lowCutL.prepare (monoSpec);
     lowCutR.prepare (monoSpec);
     lowCutL.setType (juce::dsp::StateVariableTPTFilterType::highpass);
@@ -59,6 +65,16 @@ void FXProcessor::prepare (double sampleRate, int maxBlockSize)
     highCutR.prepare (monoSpec);
     highCutL.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
     highCutR.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+
+    revLowCutL.prepare (monoSpec);
+    revLowCutR.prepare (monoSpec);
+    revLowCutL.setType (juce::dsp::StateVariableTPTFilterType::highpass);
+    revLowCutR.setType (juce::dsp::StateVariableTPTFilterType::highpass);
+
+    revHighCutL.prepare (monoSpec);
+    revHighCutR.prepare (monoSpec);
+    revHighCutL.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
+    revHighCutR.setType (juce::dsp::StateVariableTPTFilterType::lowpass);
 
     juce::dsp::ProcessSpec stereoSpec;
     stereoSpec.sampleRate = currentSampleRate;
@@ -76,13 +92,26 @@ void FXProcessor::reset()
 {
     delayLineL.reset();
     delayLineR.reset();
+    revPreDelayL.reset();
+    revPreDelayR.reset();
     lowCutL.reset();
     lowCutR.reset();
     highCutL.reset();
     highCutR.reset();
+    revLowCutL.reset();
+    revLowCutR.reset();
+    revHighCutL.reset();
+    revHighCutR.reset();
     reverb.reset();
     reverbScratch.clear();
     delayInitialized = false;
+}
+
+float FXProcessor::echoWarmth (float sample) noexcept
+{
+    constexpr float drive = 1.35f;
+    static const float norm = 1.0f / std::tanh (drive);
+    return std::tanh (sample * drive) * norm;
 }
 
 float FXProcessor::softClipSafety (float sample) noexcept
@@ -118,7 +147,7 @@ double FXProcessor::computeDynamicTailSeconds (const FXParameters& params, doubl
 
     if (params.reverbEnabled)
     {
-        const auto revSec = 1.5 + static_cast<double> (std::clamp (params.reverbSize, 0.0f, 1.0f)) * 4.5;
+        const auto revSec = 1.5 + static_cast<double> (std::clamp (params.reverbSize, 0.0f, 1.0f)) * 4.5 + 0.03;
         needed = std::max (needed, revSec);
     }
 
@@ -202,6 +231,16 @@ void FXProcessor::processChunk (float* left, float* right, int numSamples, const
     highCutL.setCutoffFrequency (highCutHz);
     highCutR.setCutoffFrequency (highCutHz);
 
+    revLowCutL.setCutoffFrequency (lowCutHz);
+    revLowCutR.setCutoffFrequency (lowCutHz);
+    revHighCutL.setCutoffFrequency (highCutHz);
+    revHighCutR.setCutoffFrequency (highCutHz);
+
+    const auto preDelaySamples = std::clamp (static_cast<float> (currentSampleRate * 0.025),
+                                             1.0f,
+                                             static_cast<float> (maxPreDelaySamples - 2));
+    const auto outGain = juce::Decibels::decibelsToGain (std::clamp (params.outputGainDb, -12.0f, 6.0f));
+
     if (params.reverbEnabled)
     {
         juce::dsp::Reverb::Parameters revParams;
@@ -243,13 +282,13 @@ void FXProcessor::processChunk (float* left, float* right, int numSamples, const
             if (params.pingPong)
             {
                 const auto inMono = 0.5f * (inL + inR);
-                delayLineL.pushSample (0, inMono + filtR * feedback);
-                delayLineR.pushSample (0, filtL * feedback);
+                delayLineL.pushSample (0, inMono + echoWarmth (filtR * feedback));
+                delayLineR.pushSample (0, echoWarmth (filtL * feedback));
             }
             else
             {
-                delayLineL.pushSample (0, inL + filtL * feedback);
-                delayLineR.pushSample (0, inR + filtR * feedback);
+                delayLineL.pushSample (0, inL + echoWarmth (filtL * feedback));
+                delayLineR.pushSample (0, inR + echoWarmth (filtR * feedback));
             }
 
             echoL = filtL * delayMix;
@@ -261,22 +300,24 @@ void FXProcessor::processChunk (float* left, float* right, int numSamples, const
             auto srcL = inL + echoL;
             auto srcR = inR + echoR;
 
-            if (params.filterEnabled && ! params.echoEnabled)
+            if (params.filterEnabled)
             {
-                srcL = highCutL.processSample (0, lowCutL.processSample (0, srcL));
-                srcR = highCutR.processSample (0, lowCutR.processSample (0, srcR));
+                srcL = revHighCutL.processSample (0, revLowCutL.processSample (0, srcL));
+                srcR = revHighCutR.processSample (0, revLowCutR.processSample (0, srcR));
             }
 
-            revL[i] = srcL;
-            revR[i] = srcR;
+            revPreDelayL.pushSample (0, srcL);
+            revPreDelayR.pushSample (0, srcR);
+            revL[i] = revPreDelayL.popSample (0, preDelaySamples, true);
+            revR[i] = revPreDelayR.popSample (0, preDelaySamples, true);
         }
 
         if (filterDirectOnly)
         {
             const auto filtL = highCutL.processSample (0, lowCutL.processSample (0, inL));
             const auto filtR = highCutR.processSample (0, lowCutR.processSample (0, inR));
-            left[i] = softClipSafety (filtL);
-            right[i] = softClipSafety (filtR);
+            left[i] = softClipSafety (filtL * outGain);
+            right[i] = softClipSafety (filtR * outGain);
         }
         else
         {
@@ -294,23 +335,16 @@ void FXProcessor::processChunk (float* left, float* right, int numSamples, const
 
         for (int i = 0; i < numSamples; ++i)
         {
-            const auto revOutL = params.filterEnabled && params.echoEnabled
-                ? revL[i] * reverbMix
-                : revL[i] * reverbMix;
-            const auto revOutR = params.filterEnabled && params.echoEnabled
-                ? revR[i] * reverbMix
-                : revR[i] * reverbMix;
-
-            left[i] = softClipSafety (left[i] + revOutL);
-            right[i] = softClipSafety (right[i] + revOutR);
+            left[i] = softClipSafety ((left[i] + revL[i] * reverbMix) * outGain);
+            right[i] = softClipSafety ((right[i] + revR[i] * reverbMix) * outGain);
         }
     }
     else if (! filterDirectOnly)
     {
         for (int i = 0; i < numSamples; ++i)
         {
-            left[i] = softClipSafety (left[i]);
-            right[i] = softClipSafety (right[i]);
+            left[i] = softClipSafety (left[i] * outGain);
+            right[i] = softClipSafety (right[i] * outGain);
         }
     }
 }
