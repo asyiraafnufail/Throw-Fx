@@ -19,6 +19,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "reverse", 1 }, "Reverse", false));
 
+    params.push_back (std::make_unique<juce::AudioParameterInt> (
+        juce::ParameterID { "pitchSemitones", 1 }, "Pitch",
+        -12, 12, 0));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "doublerMix", 1 }, "Doubler",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "tapeStopCurve", 1 }, "Tape Stop Curve",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f));
+
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "echoEnabled", 1 }, "Echo On", true));
 
@@ -89,6 +101,9 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
 {
     paramMode           = apvts.getRawParameterValue ("mode");
     paramReverse        = apvts.getRawParameterValue ("reverse");
+    paramPitchSemitones = apvts.getRawParameterValue ("pitchSemitones");
+    paramDoublerMix     = apvts.getRawParameterValue ("doublerMix");
+    paramTapeStopCurve  = apvts.getRawParameterValue ("tapeStopCurve");
     paramEchoEnabled    = apvts.getRawParameterValue ("echoEnabled");
     paramDelayTime      = apvts.getRawParameterValue ("delayTime");
     paramDelayFeedback  = apvts.getRawParameterValue ("delayFeedback");
@@ -208,6 +223,9 @@ FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
     FXParameters p;
     p.modeIndex          = paramMode != nullptr ? static_cast<int> (std::llround (paramMode->load (std::memory_order_relaxed))) : 0;
     p.reverseInput       = paramReverse != nullptr ? (paramReverse->load (std::memory_order_relaxed) >= 0.5f) : false;
+    p.pitchSemitones     = paramPitchSemitones != nullptr ? static_cast<int> (std::llround (paramPitchSemitones->load (std::memory_order_relaxed))) : 0;
+    p.doublerMix         = paramDoublerMix != nullptr ? paramDoublerMix->load (std::memory_order_relaxed) : 0.0f;
+    p.tapeStopCurve      = paramTapeStopCurve != nullptr ? paramTapeStopCurve->load (std::memory_order_relaxed) : 0.55f;
     p.echoEnabled        = paramEchoEnabled != nullptr ? (paramEchoEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.delayDivisionIndex = paramDelayTime != nullptr ? static_cast<int> (std::llround (paramDelayTime->load (std::memory_order_relaxed))) : 6;
     p.delayFeedback      = paramDelayFeedback != nullptr ? paramDelayFeedback->load (std::memory_order_relaxed) : 0.45f;

@@ -5,7 +5,7 @@
 
 juce::StringArray FXProcessor::getModeNames()
 {
-    return { "Throw", "Stutter", "Vocal Sweep" };
+    return { "Throw", "Stutter", "Sweep", "Tape Stop" };
 }
 
 juce::StringArray FXProcessor::getDivisionNames()
@@ -103,6 +103,17 @@ float FXProcessor::softClipSafety (float sample) noexcept
     return sample >= 0.0f ? limited : -limited;
 }
 
+float FXProcessor::readLinearSample (const float* data, int numSamples, double pos) noexcept
+{
+    if (numSamples <= 0 || pos < 0.0 || pos >= static_cast<double> (numSamples))
+        return 0.0f;
+
+    const auto idx = static_cast<int> (pos);
+    const auto nextIdx = std::min (idx + 1, numSamples - 1);
+    const auto frac = static_cast<float> (pos - static_cast<double> (idx));
+    return data[idx] + frac * (data[nextIdx] - data[idx]);
+}
+
 void FXProcessor::reverseBuffer (juce::AudioBuffer<float>& buffer) noexcept
 {
     const auto numSamples = buffer.getNumSamples();
@@ -155,6 +166,132 @@ void FXProcessor::applyEdgeFade (juce::AudioBuffer<float>& buffer,
             }
         }
     }
+}
+
+void FXProcessor::applyPitchShift (juce::AudioBuffer<float>& buffer, double sampleRate, int semitones)
+{
+    if (semitones == 0)
+        return;
+
+    const auto numSamples = buffer.getNumSamples();
+    if (numSamples <= 32)
+        return;
+
+    const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    const auto ratio = std::pow (2.0, static_cast<double> (std::clamp (semitones, -12, 12)) / 12.0);
+    const auto grainSize = std::clamp (static_cast<int> (std::llround (safeRate * 0.045)), 256, std::max (256, numSamples));
+    const auto halfGrain = grainSize / 2;
+
+    juce::AudioBuffer<float> output (2, numSamples);
+    output.clear();
+
+    constexpr double twoPi = 6.28318530717958647692;
+    double readPos0 = 0.0;
+    double readPos1 = 0.0;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto phase0 = static_cast<double> (i % grainSize) / static_cast<double> (grainSize);
+        const auto phase1 = static_cast<double> ((i + halfGrain) % grainSize) / static_cast<double> (grainSize);
+
+        // Dual Hann windows sum to ~1.0 at 50% overlap.
+        const auto win0 = static_cast<float> (0.5 * (1.0 - std::cos (twoPi * phase0)));
+        const auto win1 = static_cast<float> (0.5 * (1.0 - std::cos (twoPi * phase1)));
+
+        if ((i % grainSize) == 0)
+            readPos0 = static_cast<double> (i);
+        if (((i + halfGrain) % grainSize) == 0)
+            readPos1 = static_cast<double> (i);
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const auto* src = buffer.getReadPointer (ch);
+            const auto s0 = readLinearSample (src, numSamples, readPos0);
+            const auto s1 = readLinearSample (src, numSamples, readPos1);
+            output.setSample (ch, i, softClipSafety (s0 * win0 + s1 * win1));
+        }
+
+        readPos0 += ratio;
+        readPos1 += ratio;
+    }
+
+    buffer = std::move (output);
+}
+
+void FXProcessor::applyDoubler (juce::AudioBuffer<float>& buffer, double sampleRate, float mix)
+{
+    const auto clampedMix = std::clamp (mix, 0.0f, 1.0f);
+    if (clampedMix <= 0.001f)
+        return;
+
+    const auto numSamples = buffer.getNumSamples();
+    if (numSamples <= 1)
+        return;
+
+    const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    const auto* srcL = buffer.getReadPointer (0);
+    const auto* srcR = buffer.getReadPointer (1);
+
+    juce::AudioBuffer<float> output (2, numSamples);
+    auto* dstL = output.getWritePointer (0);
+    auto* dstR = output.getWritePointer (1);
+
+    constexpr double twoPi = 6.28318530717958647692;
+    const auto dryGain = 1.0f - 0.35f * clampedMix;
+    const auto wetGain = 0.65f * clampedMix;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto t = static_cast<double> (i) / safeRate;
+        const auto delayMsL = 12.0 + 1.8 * std::sin (twoPi * 0.70 * t);
+        const auto delayMsR = 19.0 + 2.1 * std::sin (twoPi * 0.85 * t + 1.9);
+
+        const auto posL = static_cast<double> (i) - (delayMsL * 0.001 * safeRate);
+        const auto posR = static_cast<double> (i) - (delayMsR * 0.001 * safeRate);
+
+        const auto wideL = readLinearSample (srcR, numSamples, posL);
+        const auto wideR = readLinearSample (srcL, numSamples, posR);
+
+        dstL[i] = softClipSafety (srcL[i] * dryGain + wideL * wetGain);
+        dstR[i] = softClipSafety (srcR[i] * dryGain + wideR * wetGain);
+    }
+
+    buffer = std::move (output);
+}
+
+void FXProcessor::applyTapeStop (juce::AudioBuffer<float>& buffer, double sampleRate, float curve)
+{
+    const auto numSamples = buffer.getNumSamples();
+    if (numSamples <= 8)
+        return;
+
+    const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    const auto exponent = 0.7 + static_cast<double> (std::clamp (curve, 0.0f, 1.0f)) * 2.3;
+
+    juce::AudioBuffer<float> output (2, numSamples);
+    const auto* srcL = buffer.getReadPointer (0);
+    const auto* srcR = buffer.getReadPointer (1);
+    auto* dstL = output.getWritePointer (0);
+    auto* dstR = output.getWritePointer (1);
+
+    double readPos = 0.0;
+    const auto denom = static_cast<double> (std::max (1, numSamples - 1));
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const auto progress = static_cast<double> (i) / denom;
+        const auto speed = std::pow (std::max (0.0, 1.0 - progress), exponent);
+
+        dstL[i] = readLinearSample (srcL, numSamples, readPos);
+        dstR[i] = readLinearSample (srcR, numSamples, readPos);
+
+        readPos += speed;
+        if (readPos >= static_cast<double> (numSamples - 1))
+            readPos = static_cast<double> (numSamples - 1);
+    }
+
+    applyEdgeFade (output, safeRate, 2.0, 15.0);
+    buffer = std::move (output);
 }
 
 void FXProcessor::process (juce::AudioBuffer<float>& buffer, const FXParameters& params)
@@ -456,14 +593,26 @@ juce::AudioBuffer<float> FXProcessor::renderOffline (const juce::AudioBuffer<flo
     if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
         return {};
 
+    if (params.pitchSemitones != 0)
+        applyPitchShift (work, safeRate, params.pitchSemitones);
+
+    if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
+        return {};
+
+    if (params.doublerMix > 0.001f)
+        applyDoubler (work, safeRate, params.doublerMix);
+
+    if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
+        return {};
+
     auto effectiveParams = params;
-    const bool isStutter = (params.modeIndex == 1);
-    const bool isSweep   = (params.modeIndex == 2);
+    const bool isStutter  = (params.modeIndex == 1);
+    const bool isSweep    = (params.modeIndex == 2);
+    const bool isTapeStop = (params.modeIndex == 3);
 
     if (isStutter)
     {
         work = buildStutterBuffer (work, safeRate, effectiveParams);
-        // Keep the audible stutter chops in place so Stutter always sounds rhythmic.
         effectiveParams.wetOnly = false;
     }
     else if (isSweep)
@@ -471,6 +620,18 @@ juce::AudioBuffer<float> FXProcessor::renderOffline (const juce::AudioBuffer<flo
         reverseBuffer (work);
         if (! effectiveParams.echoEnabled && ! effectiveParams.reverbEnabled)
             effectiveParams.reverbEnabled = true;
+    }
+    else if (isTapeStop)
+    {
+        applyTapeStop (work, safeRate, effectiveParams.tapeStopCurve);
+        effectiveParams.wetOnly = false;
+    }
+
+    const bool anyFX = effectiveParams.echoEnabled || effectiveParams.reverbEnabled || effectiveParams.filterEnabled;
+    if (! anyFX && (isStutter || isTapeStop))
+    {
+        autoTrimSilence (work, safeRate, false, true, 0.001f);
+        return work;
     }
 
     const bool needsTail = (effectiveParams.echoEnabled || effectiveParams.reverbEnabled) && tailSeconds > 0.0;

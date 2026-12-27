@@ -7,8 +7,12 @@
 
 struct FXParameters
 {
-    int modeIndex = 0;          // 0: Throw, 1: Stutter, 2: Vocal Sweep
+    int modeIndex = 0;          // 0: Throw, 1: Stutter, 2: Sweep, 3: Tape Stop
     bool reverseInput = false;
+
+    int pitchSemitones = 0;     // -12..+12 (0 = bypass)
+    float doublerMix = 0.0f;    // 0..1 (0 = bypass)
+    float tapeStopCurve = 0.55f;// 0..1 (deceleration curve)
 
     bool echoEnabled = true;
     int delayDivisionIndex = 6; // default 1/4 in 12-item division list
@@ -36,6 +40,9 @@ struct FXParameters
     {
         return modeIndex == other.modeIndex
             && reverseInput == other.reverseInput
+            && pitchSemitones == other.pitchSemitones
+            && std::abs (doublerMix - other.doublerMix) < 1e-4f
+            && std::abs (tapeStopCurve - other.tapeStopCurve) < 1e-4f
             && echoEnabled == other.echoEnabled
             && delayDivisionIndex == other.delayDivisionIndex
             && std::abs (delayFeedback - other.delayFeedback) < 1e-4f
@@ -63,6 +70,8 @@ struct FXParameters
 
 /**
  * Self-contained stereo FX chain:
+ *   Voice shaping (Pitch Shift, Stereo Doubler) +
+ *   Modes (Throw, Stutter, Sweep, Tape Stop) +
  *   BPM-sync Ping-Pong Delay + Tone HPF/LPF + Reverb + Soft-Clip Safety.
  *
  * OfflineRenderer MUST use a separate FXProcessor instance (renderOffline creates
@@ -84,8 +93,9 @@ public:
     void process (juce::AudioBuffer<float>& buffer, const FXParameters& params);
 
     /**
-     * Full offline render supporting Throw, Stutter, Vocal Sweep, Reverse,
-     * per-module ON/OFF, tail padding, soft-clip safety, and -60 dB auto-trim.
+     * Full offline render supporting Throw, Stutter, Sweep, Tape Stop, Reverse,
+     * Pitch Shift (-12..+12 st), Stereo Doubler, per-module ON/OFF, tail padding,
+     * soft-clip safety, and -60 dB auto-trim.
      */
     static juce::AudioBuffer<float> renderOffline (const juce::AudioBuffer<float>& inputSlice,
                                                    double sampleRate,
@@ -95,8 +105,12 @@ public:
 
 private:
     static float softClipSafety (float sample) noexcept;
+    static float readLinearSample (const float* data, int numSamples, double pos) noexcept;
     static void reverseBuffer (juce::AudioBuffer<float>& buffer) noexcept;
     static void applyEdgeFade (juce::AudioBuffer<float>& buffer, double sampleRate, double fadeInMs, double fadeOutMs) noexcept;
+    static void applyPitchShift (juce::AudioBuffer<float>& buffer, double sampleRate, int semitones);
+    static void applyDoubler (juce::AudioBuffer<float>& buffer, double sampleRate, float mix);
+    static void applyTapeStop (juce::AudioBuffer<float>& buffer, double sampleRate, float curve);
     static juce::AudioBuffer<float> buildStutterBuffer (const juce::AudioBuffer<float>& source,
                                                         double sampleRate,
                                                         const FXParameters& params);

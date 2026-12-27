@@ -109,6 +109,9 @@ private:
     // Cached raw parameter pointers (lock-free read)
     std::atomic<float>* paramMode = nullptr;
     std::atomic<float>* paramReverse = nullptr;
+    std::atomic<float>* paramPitchSemitones = nullptr;
+    std::atomic<float>* paramDoublerMix = nullptr;
+    std::atomic<float>* paramTapeStopCurve = nullptr;
     std::atomic<float>* paramEchoEnabled = nullptr;
     std::atomic<float>* paramDelayTime = nullptr;
     std::atomic<float>* paramDelayFeedback = nullptr;
