@@ -6,6 +6,7 @@
 #include <cmath>
 
 #include "Engine/FXProcessor.h"
+#include "Engine/OfflineRenderer.h"
 #include "Engine/RingBufferCapture.h"
 
 class ThrowFXAudioProcessor final : public juce::AudioProcessor,
@@ -54,7 +55,7 @@ public:
     double getOutMarkerNorm() const noexcept { return outMarkerNorm; }
     juce::AudioBuffer<float> getSelectedAudioWithMicroFade (double fadeMs = 10.0) const;
 
-    // Milestone 3: APVTS, Host BPM & Preview API
+    // Milestone 3 & 4: APVTS, Host BPM, Preview & Offline Bounce API
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
     FXParameters getCurrentFXParameters() const noexcept;
@@ -66,25 +67,38 @@ public:
     void setMutePassThrough (bool shouldMute) noexcept { mutePassThrough.store (shouldMute, std::memory_order_release); }
     bool isMutePassThrough() const noexcept { return mutePassThrough.load (std::memory_order_acquire); }
 
+    OfflineRenderer::Status getRenderStatus() const noexcept { return offlineRenderer.getStatus(); }
+    juce::File getReadyBounceFile() const { return offlineRenderer.getReadyFile(); }
+    void notifyBounceFileDragged() noexcept { offlineRenderer.markCurrentFileDragged(); }
+
 private:
     void timerCallback() override;
+    void triggerOfflineRenderIfChanged();
 
     juce::AudioProcessorValueTreeState apvts;
 
     RingBufferCapture ringBuffer;
+    OfflineRenderer offlineRenderer;
+
     juce::AudioBuffer<float> capturedAudio;
     double capturedSampleRate = 44100.0;
+    uint64_t captureRevision = 0;
     double inMarkerNorm = 0.10;
     double outMarkerNorm = 0.90;
+
+    // Snapshot for change detection (message thread only)
+    bool hasRenderedOnce = false;
+    uint64_t lastRenderCaptureRev = 0;
+    double lastRenderInNorm = -1.0;
+    double lastRenderOutNorm = -1.0;
+    FXParameters lastRenderParams;
 
     std::atomic<float> liveInputPeak { 0.0f };
     std::atomic<double> hostBpm { 120.0 };
 
-    // Real-time preview engine (separate FXProcessor instance)
-    FXProcessor previewFX;
+    // Double-buffered preview playback (plays exact rendered output for 100% parity)
     std::array<juce::AudioBuffer<float>, 2> previewBuffers;
     std::array<std::atomic<int>, 2> previewLengthSamples { 0, 0 };
-    juce::AudioBuffer<float> previewScratchBuffer;
     std::atomic<int> activePreviewSlot { 0 };
     std::atomic<bool> previewPlaying { false };
     std::atomic<bool> previewResetRequested { false };
@@ -92,16 +106,24 @@ private:
     std::atomic<bool> previewPrepared { false };
     int previewPlayhead = 0;
 
-    // Cached raw parameter pointers (lock-free read in processBlock)
+    // Cached raw parameter pointers (lock-free read)
+    std::atomic<float>* paramMode = nullptr;
+    std::atomic<float>* paramReverse = nullptr;
+    std::atomic<float>* paramEchoEnabled = nullptr;
     std::atomic<float>* paramDelayTime = nullptr;
     std::atomic<float>* paramDelayFeedback = nullptr;
     std::atomic<float>* paramDelayMix = nullptr;
     std::atomic<float>* paramPingPong = nullptr;
+    std::atomic<float>* paramReverbEnabled = nullptr;
     std::atomic<float>* paramReverbSize = nullptr;
     std::atomic<float>* paramReverbDamping = nullptr;
     std::atomic<float>* paramReverbMix = nullptr;
+    std::atomic<float>* paramFilterEnabled = nullptr;
     std::atomic<float>* paramLowCut = nullptr;
     std::atomic<float>* paramHighCut = nullptr;
+    std::atomic<float>* paramStutterRate = nullptr;
+    std::atomic<float>* paramStutterRepeats = nullptr;
+    std::atomic<float>* paramStutterFadeIn = nullptr;
     std::atomic<float>* paramWetOnly = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessor)

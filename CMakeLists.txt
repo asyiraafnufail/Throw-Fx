@@ -39,6 +39,8 @@ target_sources(ThrowFX
         Source/PluginEditor.h
         Source/Engine/FXProcessor.cpp
         Source/Engine/FXProcessor.h
+        Source/Engine/OfflineRenderer.cpp
+        Source/Engine/OfflineRenderer.h
         Source/Engine/RingBufferCapture.h
         Source/UI/WaveformDisplay.cpp
         Source/UI/WaveformDisplay.h

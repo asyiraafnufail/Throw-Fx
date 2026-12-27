@@ -5,8 +5,7 @@
 
 namespace
 {
-    constexpr double kPreviewTailSeconds = 4.0;
-    constexpr double kMaxPreviewSeconds = 19.0; // 15s capture + 4s tail padding
+    constexpr double kMaxPreviewSeconds = 24.0;
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::createParameterLayout()
@@ -14,8 +13,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "mode", 1 }, "Mode",
+        FXProcessor::getModeNames(), 0)); // default Throw
+
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "reverse", 1 }, "Reverse", false));
+
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "echoEnabled", 1 }, "Echo On", true));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "delayTime", 1 }, "Delay Time",
-        FXProcessor::getDivisionNames(), 3)); // default 1/4
+        FXProcessor::getDivisionNames(), 6)); // default 1/4
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "delayFeedback", 1 }, "Feedback",
@@ -27,6 +36,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
 
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "pingPong", 1 }, "Ping-Pong", true));
+
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "reverbEnabled", 1 }, "Reverb On", true));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "reverbSize", 1 }, "Reverb Size",
@@ -40,6 +52,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
         juce::ParameterID { "reverbMix", 1 }, "Reverb Mix",
         juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.35f));
 
+    params.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "filterEnabled", 1 }, "Filter On", true));
+
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "lowCut", 1 }, "Low-Cut",
         juce::NormalisableRange<float> (20.0f, 2000.0f, 1.0f, 0.35f), 180.0f));
@@ -47,6 +62,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "highCut", 1 }, "High-Cut",
         juce::NormalisableRange<float> (1000.0f, 20000.0f, 1.0f, 0.35f), 8000.0f));
+
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "stutterRate", 1 }, "Stutter Rate",
+        FXProcessor::getDivisionNames(), 1)); // default 1/16
+
+    params.push_back (std::make_unique<juce::AudioParameterInt> (
+        juce::ParameterID { "stutterRepeats", 1 }, "Stutter Repeats",
+        2, 16, 4));
+
+    params.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "stutterFadeIn", 1 }, "Stutter Fade In",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.35f));
 
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "wetOnly", 1 }, "Wet Only", true));
@@ -60,16 +87,24 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-    paramDelayTime     = apvts.getRawParameterValue ("delayTime");
-    paramDelayFeedback = apvts.getRawParameterValue ("delayFeedback");
-    paramDelayMix      = apvts.getRawParameterValue ("delayMix");
-    paramPingPong      = apvts.getRawParameterValue ("pingPong");
-    paramReverbSize    = apvts.getRawParameterValue ("reverbSize");
-    paramReverbDamping = apvts.getRawParameterValue ("reverbDamping");
-    paramReverbMix     = apvts.getRawParameterValue ("reverbMix");
-    paramLowCut        = apvts.getRawParameterValue ("lowCut");
-    paramHighCut       = apvts.getRawParameterValue ("highCut");
-    paramWetOnly       = apvts.getRawParameterValue ("wetOnly");
+    paramMode           = apvts.getRawParameterValue ("mode");
+    paramReverse        = apvts.getRawParameterValue ("reverse");
+    paramEchoEnabled    = apvts.getRawParameterValue ("echoEnabled");
+    paramDelayTime      = apvts.getRawParameterValue ("delayTime");
+    paramDelayFeedback  = apvts.getRawParameterValue ("delayFeedback");
+    paramDelayMix       = apvts.getRawParameterValue ("delayMix");
+    paramPingPong       = apvts.getRawParameterValue ("pingPong");
+    paramReverbEnabled  = apvts.getRawParameterValue ("reverbEnabled");
+    paramReverbSize     = apvts.getRawParameterValue ("reverbSize");
+    paramReverbDamping  = apvts.getRawParameterValue ("reverbDamping");
+    paramReverbMix      = apvts.getRawParameterValue ("reverbMix");
+    paramFilterEnabled  = apvts.getRawParameterValue ("filterEnabled");
+    paramLowCut         = apvts.getRawParameterValue ("lowCut");
+    paramHighCut        = apvts.getRawParameterValue ("highCut");
+    paramStutterRate    = apvts.getRawParameterValue ("stutterRate");
+    paramStutterRepeats = apvts.getRawParameterValue ("stutterRepeats");
+    paramStutterFadeIn  = apvts.getRawParameterValue ("stutterFadeIn");
+    paramWetOnly        = apvts.getRawParameterValue ("wetOnly");
 
     startTimerHz (30);
 }
@@ -101,7 +136,7 @@ bool ThrowFXAudioProcessor::isMidiEffect() const
 
 double ThrowFXAudioProcessor::getTailLengthSeconds() const
 {
-    return kPreviewTailSeconds;
+    return 4.0;
 }
 
 int ThrowFXAudioProcessor::getNumPrograms()
@@ -132,22 +167,18 @@ void ThrowFXAudioProcessor::changeProgramName (int index, const juce::String& ne
 
 void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    juce::ignoreUnused (samplesPerBlock);
     previewPrepared.store (false, std::memory_order_release);
     previewPlaying.store (false, std::memory_order_release);
 
     const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-    const auto safeBlock = std::max (512, samplesPerBlock);
-
     ringBuffer.prepare (safeRate, 15.0, 4.0);
-    previewFX.prepare (safeRate, safeBlock);
 
     const auto maxPreviewSamples = std::max (1, static_cast<int> (std::ceil (safeRate * kMaxPreviewSeconds)));
     previewBuffers[0].setSize (2, maxPreviewSamples, false, true, false);
     previewBuffers[1].setSize (2, maxPreviewSamples, false, true, false);
     previewLengthSamples[0].store (0, std::memory_order_release);
     previewLengthSamples[1].store (0, std::memory_order_release);
-
-    previewScratchBuffer.setSize (2, safeBlock, false, true, false);
     previewPlayhead = 0;
 
     previewPrepared.store (true, std::memory_order_release);
@@ -175,15 +206,23 @@ bool ThrowFXAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
 {
     FXParameters p;
-    p.delayDivisionIndex = paramDelayTime != nullptr ? static_cast<int> (std::llround (paramDelayTime->load (std::memory_order_relaxed))) : 3;
+    p.modeIndex          = paramMode != nullptr ? static_cast<int> (std::llround (paramMode->load (std::memory_order_relaxed))) : 0;
+    p.reverseInput       = paramReverse != nullptr ? (paramReverse->load (std::memory_order_relaxed) >= 0.5f) : false;
+    p.echoEnabled        = paramEchoEnabled != nullptr ? (paramEchoEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
+    p.delayDivisionIndex = paramDelayTime != nullptr ? static_cast<int> (std::llround (paramDelayTime->load (std::memory_order_relaxed))) : 6;
     p.delayFeedback      = paramDelayFeedback != nullptr ? paramDelayFeedback->load (std::memory_order_relaxed) : 0.45f;
     p.delayMix           = paramDelayMix != nullptr ? paramDelayMix->load (std::memory_order_relaxed) : 0.65f;
     p.pingPong           = paramPingPong != nullptr ? (paramPingPong->load (std::memory_order_relaxed) >= 0.5f) : true;
+    p.reverbEnabled      = paramReverbEnabled != nullptr ? (paramReverbEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.reverbSize         = paramReverbSize != nullptr ? paramReverbSize->load (std::memory_order_relaxed) : 0.55f;
     p.reverbDamping      = paramReverbDamping != nullptr ? paramReverbDamping->load (std::memory_order_relaxed) : 0.45f;
     p.reverbMix          = paramReverbMix != nullptr ? paramReverbMix->load (std::memory_order_relaxed) : 0.35f;
+    p.filterEnabled      = paramFilterEnabled != nullptr ? (paramFilterEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.lowCutHz           = paramLowCut != nullptr ? paramLowCut->load (std::memory_order_relaxed) : 180.0f;
     p.highCutHz          = paramHighCut != nullptr ? paramHighCut->load (std::memory_order_relaxed) : 8000.0f;
+    p.stutterRateIndex   = paramStutterRate != nullptr ? static_cast<int> (std::llround (paramStutterRate->load (std::memory_order_relaxed))) : 1;
+    p.stutterRepeats     = paramStutterRepeats != nullptr ? static_cast<int> (std::llround (paramStutterRepeats->load (std::memory_order_relaxed))) : 4;
+    p.stutterFadeIn      = paramStutterFadeIn != nullptr ? paramStutterFadeIn->load (std::memory_order_relaxed) : 0.35f;
     p.wetOnly            = paramWetOnly != nullptr ? (paramWetOnly->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.hostBpm            = hostBpm.load (std::memory_order_relaxed);
     return p;
@@ -235,10 +274,7 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             buffer.clear();
 
         if (previewResetRequested.exchange (false, std::memory_order_acq_rel))
-        {
             previewPlayhead = 0;
-            previewFX.reset();
-        }
 
         const auto slot = activePreviewSlot.load (std::memory_order_acquire);
         const auto totalLen = previewLengthSamples[static_cast<size_t> (slot)].load (std::memory_order_acquire);
@@ -246,35 +282,20 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
         if (totalLen > 0 && previewPlayhead < totalLen)
         {
-            const auto maxChunk = previewScratchBuffer.getNumSamples();
-            const auto fxParams = getCurrentFXParameters();
-            int offset = 0;
+            const auto toCopy = std::min (numSamples, totalLen - previewPlayhead);
 
-            while (offset < numSamples && previewPlayhead < totalLen)
+            if (totalNumOutputChannels >= 2)
             {
-                const auto chunk = std::min ({ maxChunk, numSamples - offset, totalLen - previewPlayhead });
-                juce::AudioBuffer<float> chunkView (previewScratchBuffer.getArrayOfWritePointers(), 2, chunk);
-
-                chunkView.copyFrom (0, 0, srcBuf, 0, previewPlayhead, chunk);
-                chunkView.copyFrom (1, 0, srcBuf, 1, previewPlayhead, chunk);
-
-                previewFX.process (chunkView, fxParams);
-
-                if (totalNumOutputChannels >= 2)
-                {
-                    buffer.addFrom (0, offset, chunkView, 0, 0, chunk);
-                    buffer.addFrom (1, offset, chunkView, 1, 0, chunk);
-                }
-                else if (totalNumOutputChannels == 1)
-                {
-                    buffer.addFrom (0, offset, chunkView, 0, 0, chunk, 0.5f);
-                    buffer.addFrom (0, offset, chunkView, 1, 0, chunk, 0.5f);
-                }
-
-                previewPlayhead += chunk;
-                offset += chunk;
+                buffer.addFrom (0, 0, srcBuf, 0, previewPlayhead, toCopy);
+                buffer.addFrom (1, 0, srcBuf, 1, previewPlayhead, toCopy);
+            }
+            else if (totalNumOutputChannels == 1)
+            {
+                buffer.addFrom (0, 0, srcBuf, 0, previewPlayhead, toCopy, 0.5f);
+                buffer.addFrom (0, 0, srcBuf, 1, previewPlayhead, toCopy, 0.5f);
             }
 
+            previewPlayhead += toCopy;
             if (previewPlayhead >= totalLen)
                 previewPlaying.store (false, std::memory_order_release);
         }
@@ -288,6 +309,33 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 void ThrowFXAudioProcessor::timerCallback()
 {
     ringBuffer.drain();
+    triggerOfflineRenderIfChanged();
+}
+
+void ThrowFXAudioProcessor::triggerOfflineRenderIfChanged()
+{
+    if (! hasCapturedAudio())
+        return;
+
+    const auto currentParams = getCurrentFXParameters();
+    const bool changed = (! hasRenderedOnce)
+        || (captureRevision != lastRenderCaptureRev)
+        || (std::abs (inMarkerNorm - lastRenderInNorm) > 1e-5)
+        || (std::abs (outMarkerNorm - lastRenderOutNorm) > 1e-5)
+        || (currentParams != lastRenderParams);
+
+    if (! changed)
+        return;
+
+    hasRenderedOnce = true;
+    lastRenderCaptureRev = captureRevision;
+    lastRenderInNorm = inMarkerNorm;
+    lastRenderOutNorm = outMarkerNorm;
+    lastRenderParams = currentParams;
+
+    offlineRenderer.requestRender (getSelectedAudioWithMicroFade (10.0),
+                                   capturedSampleRate,
+                                   currentParams);
 }
 
 bool ThrowFXAudioProcessor::captureLastBuffer()
@@ -295,8 +343,10 @@ bool ThrowFXAudioProcessor::captureLastBuffer()
     const bool ok = ringBuffer.captureSnapshot (capturedAudio, capturedSampleRate);
     if (ok)
     {
+        ++captureRevision;
         inMarkerNorm = std::clamp (inMarkerNorm, 0.0, 0.99);
         outMarkerNorm = std::clamp (outMarkerNorm, inMarkerNorm + 0.005, 1.0);
+        triggerOfflineRenderIfChanged();
     }
     return ok;
 }
@@ -321,9 +371,12 @@ void ThrowFXAudioProcessor::startPreview()
     if (! hasCapturedAudio() || ! previewPrepared.load (std::memory_order_acquire))
         return;
 
-    auto selected = getSelectedAudioWithMicroFade (10.0);
-    if (selected.getNumSamples() <= 0)
+    juce::AudioBuffer<float> rendered;
+    double renderedRate = capturedSampleRate;
+    if (! offlineRenderer.copyRenderedAudio (rendered, renderedRate))
         return;
+
+    juce::ignoreUnused (renderedRate);
 
     const auto nextSlot = 1 - activePreviewSlot.load (std::memory_order_acquire);
     auto& dst = previewBuffers[static_cast<size_t> (nextSlot)];
@@ -331,17 +384,11 @@ void ThrowFXAudioProcessor::startPreview()
     if (capacity <= 0)
         return;
 
-    dst.clear();
+    const auto copyLen = std::min (rendered.getNumSamples(), capacity);
+    dst.copyFrom (0, 0, rendered, 0, 0, copyLen);
+    dst.copyFrom (1, 0, rendered, rendered.getNumChannels() > 1 ? 1 : 0, 0, copyLen);
 
-    const auto sr = getSampleRate() > 0.0 ? getSampleRate() : capturedSampleRate;
-    const auto tailSamples = static_cast<int> (std::llround (sr * kPreviewTailSeconds));
-    const auto copyLen = std::min (selected.getNumSamples(), capacity);
-
-    dst.copyFrom (0, 0, selected, 0, 0, copyLen);
-    dst.copyFrom (1, 0, selected, 1, 0, copyLen);
-
-    const auto totalLen = std::min (capacity, copyLen + tailSamples);
-    previewLengthSamples[static_cast<size_t> (nextSlot)].store (totalLen, std::memory_order_release);
+    previewLengthSamples[static_cast<size_t> (nextSlot)].store (copyLen, std::memory_order_release);
     previewResetRequested.store (true, std::memory_order_release);
     activePreviewSlot.store (nextSlot, std::memory_order_release);
     previewPlaying.store (true, std::memory_order_release);

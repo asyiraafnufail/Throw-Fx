@@ -3,18 +3,27 @@
 #include <algorithm>
 
 ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor& p)
-    : AudioProcessorEditor (&p), audioProcessor (p)
+    : AudioProcessorEditor (&p), audioProcessor (p), dragButton (p)
 {
     auto& apvts = audioProcessor.getAPVTS();
 
     // Header controls
     bpmLabel.setColour (juce::Label::textColourId, juce::Colour (0xff7cc4fa));
-    bpmLabel.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    bpmLabel.setFont (juce::FontOptions (12.5f, juce::Font::bold));
     bpmLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (bpmLabel);
 
+    modeBox.addItemList (FXProcessor::getModeNames(), 1);
+    modeBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff13171f));
+    modeBox.setColour (juce::ComboBox::textColourId, juce::Colour (0xfff0f4f8));
+    modeBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff3c587a));
+    addAndMakeVisible (modeBox);
+
+    reverseToggle.setColour (juce::ToggleButton::textColourId, juce::Colour (0xfff6a95b));
+    addAndMakeVisible (reverseToggle);
+
     bufferLabel.setColour (juce::Label::textColourId, juce::Colour (0xffb7c4d6));
-    bufferLabel.setFont (juce::FontOptions (13.0f, juce::Font::plain));
+    bufferLabel.setFont (juce::FontOptions (12.5f, juce::Font::plain));
     bufferLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (bufferLabel);
 
@@ -32,9 +41,9 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     };
     addAndMakeVisible (waveformDisplay);
 
-    // Transport strip
+    // Transport & Drag strip
     selectionLabel.setColour (juce::Label::textColourId, juce::Colour (0xff9cb0c9));
-    selectionLabel.setFont (juce::FontOptions (12.5f, juce::Font::plain));
+    selectionLabel.setFont (juce::FontOptions (12.0f, juce::Font::plain));
     selectionLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (selectionLabel);
 
@@ -54,6 +63,49 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     wetOnlyToggle.setColour (juce::ToggleButton::textColourId, juce::Colour (0xff4ce0b3));
     addAndMakeVisible (wetOnlyToggle);
 
+    renderStatusLabel.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+    renderStatusLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (renderStatusLabel);
+
+    dragButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffd97b29));
+    dragButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    dragButton.setEnabled (false);
+    addAndMakeVisible (dragButton);
+
+    // Stutter bar
+    configureCaptionLabel (stutterRateLabel, "Stutter Rate");
+    stutterRateLabel.setJustificationType (juce::Justification::centredLeft);
+    stutterRateBox.addItemList (FXProcessor::getDivisionNames(), 1);
+    stutterRateBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff13171f));
+    stutterRateBox.setColour (juce::ComboBox::textColourId, juce::Colour (0xffe8eef5));
+    stutterRateBox.setColour (juce::ComboBox::outlineColourId, juce::Colour (0xff354052));
+    addAndMakeVisible (stutterRateBox);
+
+    configureCaptionLabel (stutterRepeatsLabel, "Repeats");
+    stutterRepeatsLabel.setJustificationType (juce::Justification::centredLeft);
+    stutterRepeatsSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    stutterRepeatsSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 38, 22);
+    stutterRepeatsSlider.setColour (juce::Slider::trackColourId, juce::Colour (0xff4ea3ff));
+    stutterRepeatsSlider.setColour (juce::Slider::thumbColourId, juce::Colour (0xfff0f5fb));
+    stutterRepeatsSlider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xffcfd9e6));
+    stutterRepeatsSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible (stutterRepeatsSlider);
+
+    configureCaptionLabel (stutterFadeInLabel, "Fade In");
+    stutterFadeInLabel.setJustificationType (juce::Justification::centredLeft);
+    stutterFadeInSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    stutterFadeInSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 48, 22);
+    stutterFadeInSlider.setColour (juce::Slider::trackColourId, juce::Colour (0xff4ce0b3));
+    stutterFadeInSlider.setColour (juce::Slider::thumbColourId, juce::Colour (0xfff0f5fb));
+    stutterFadeInSlider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (0xffcfd9e6));
+    stutterFadeInSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
+    addAndMakeVisible (stutterFadeInSlider);
+
+    // Module ON/OFF toggles
+    configureModuleToggle (echoEnabledToggle);
+    configureModuleToggle (reverbEnabledToggle);
+    configureModuleToggle (filterEnabledToggle);
+
     // Echo controls
     delayTimeBox.addItemList (FXProcessor::getDivisionNames(), 1);
     delayTimeBox.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff13171f));
@@ -64,11 +116,11 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     pingPongToggle.setColour (juce::ToggleButton::textColourId, juce::Colour (0xffcfd9e6));
     addAndMakeVisible (pingPongToggle);
 
-    configureRotarySlider (delayFeedbackSlider, "");
-    configureRotarySlider (delayMixSlider, "");
-    configureRotarySlider (reverbSizeSlider, "");
-    configureRotarySlider (reverbDampingSlider, "");
-    configureRotarySlider (reverbMixSlider, "");
+    configureRotarySlider (delayFeedbackSlider);
+    configureRotarySlider (delayMixSlider);
+    configureRotarySlider (reverbSizeSlider);
+    configureRotarySlider (reverbDampingSlider);
+    configureRotarySlider (reverbMixSlider);
     configureRotarySlider (lowCutSlider, " Hz");
     configureRotarySlider (highCutSlider, " Hz");
 
@@ -82,16 +134,24 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     configureCaptionLabel (highCutLabel, "High-Cut");
 
     // APVTS attachments
-    delayTimeAtt     = std::make_unique<ComboBoxAttachment> (apvts, "delayTime", delayTimeBox);
-    pingPongAtt      = std::make_unique<ButtonAttachment>   (apvts, "pingPong", pingPongToggle);
-    delayFeedbackAtt = std::make_unique<SliderAttachment>   (apvts, "delayFeedback", delayFeedbackSlider);
-    delayMixAtt      = std::make_unique<SliderAttachment>   (apvts, "delayMix", delayMixSlider);
-    reverbSizeAtt    = std::make_unique<SliderAttachment>   (apvts, "reverbSize", reverbSizeSlider);
-    reverbDampingAtt = std::make_unique<SliderAttachment>   (apvts, "reverbDamping", reverbDampingSlider);
-    reverbMixAtt     = std::make_unique<SliderAttachment>   (apvts, "reverbMix", reverbMixSlider);
-    lowCutAtt        = std::make_unique<SliderAttachment>   (apvts, "lowCut", lowCutSlider);
-    highCutAtt       = std::make_unique<SliderAttachment>   (apvts, "highCut", highCutSlider);
-    wetOnlyAtt       = std::make_unique<ButtonAttachment>   (apvts, "wetOnly", wetOnlyToggle);
+    modeAtt           = std::make_unique<ComboBoxAttachment> (apvts, "mode", modeBox);
+    reverseAtt        = std::make_unique<ButtonAttachment>   (apvts, "reverse", reverseToggle);
+    echoEnabledAtt    = std::make_unique<ButtonAttachment>   (apvts, "echoEnabled", echoEnabledToggle);
+    delayTimeAtt      = std::make_unique<ComboBoxAttachment> (apvts, "delayTime", delayTimeBox);
+    pingPongAtt       = std::make_unique<ButtonAttachment>   (apvts, "pingPong", pingPongToggle);
+    delayFeedbackAtt  = std::make_unique<SliderAttachment>   (apvts, "delayFeedback", delayFeedbackSlider);
+    delayMixAtt       = std::make_unique<SliderAttachment>   (apvts, "delayMix", delayMixSlider);
+    reverbEnabledAtt  = std::make_unique<ButtonAttachment>   (apvts, "reverbEnabled", reverbEnabledToggle);
+    reverbSizeAtt     = std::make_unique<SliderAttachment>   (apvts, "reverbSize", reverbSizeSlider);
+    reverbDampingAtt  = std::make_unique<SliderAttachment>   (apvts, "reverbDamping", reverbDampingSlider);
+    reverbMixAtt      = std::make_unique<SliderAttachment>   (apvts, "reverbMix", reverbMixSlider);
+    filterEnabledAtt  = std::make_unique<ButtonAttachment>   (apvts, "filterEnabled", filterEnabledToggle);
+    lowCutAtt         = std::make_unique<SliderAttachment>   (apvts, "lowCut", lowCutSlider);
+    highCutAtt        = std::make_unique<SliderAttachment>   (apvts, "highCut", highCutSlider);
+    stutterRateAtt    = std::make_unique<ComboBoxAttachment> (apvts, "stutterRate", stutterRateBox);
+    stutterRepeatsAtt = std::make_unique<SliderAttachment>   (apvts, "stutterRepeats", stutterRepeatsSlider);
+    stutterFadeInAtt  = std::make_unique<SliderAttachment>   (apvts, "stutterFadeIn", stutterFadeInSlider);
+    wetOnlyAtt        = std::make_unique<ButtonAttachment>   (apvts, "wetOnly", wetOnlyToggle);
 
     // Sync existing state
     if (audioProcessor.hasCapturedAudio())
@@ -103,10 +163,12 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
                                 audioProcessor.getOutMarkerNorm(),
                                 false);
     updateSelectionInfoLabel();
+    updateRenderStatusUI();
+    updateModeControlStates();
 
-    setSize (880, 580);
+    setSize (940, 650);
     setResizable (true, true);
-    setResizeLimits (720, 480, 1440, 960);
+    setResizeLimits (780, 540, 1500, 1000);
 
     startTimerHz (20);
 }
@@ -139,6 +201,12 @@ void ThrowFXAudioProcessorEditor::configureCaptionLabel (juce::Label& label, con
     addAndMakeVisible (label);
 }
 
+void ThrowFXAudioProcessorEditor::configureModuleToggle (juce::ToggleButton& button)
+{
+    button.setColour (juce::ToggleButton::textColourId, juce::Colour (0xff4ce0b3));
+    addAndMakeVisible (button);
+}
+
 void ThrowFXAudioProcessorEditor::handleCaptureClicked()
 {
     if (audioProcessor.captureLastBuffer())
@@ -150,6 +218,7 @@ void ThrowFXAudioProcessorEditor::handleCaptureClicked()
                                     false);
     }
     updateSelectionInfoLabel();
+    updateRenderStatusUI();
 }
 
 void ThrowFXAudioProcessorEditor::handlePreviewClicked()
@@ -165,7 +234,7 @@ void ThrowFXAudioProcessorEditor::updateSelectionInfoLabel()
     const auto totalSec = waveformDisplay.getTotalSeconds();
     if (totalSec <= 0.0)
     {
-        selectionLabel.setText ("In: -- | Out: -- | Sel: -- | Fade: 10 ms",
+        selectionLabel.setText ("In: -- | Out: -- | Sel: --",
                                 juce::dontSendNotification);
         return;
     }
@@ -177,9 +246,72 @@ void ThrowFXAudioProcessorEditor::updateSelectionInfoLabel()
     selectionLabel.setText (
         "In: " + juce::String (inSec, 2) + "s"
         + " | Out: " + juce::String (outSec, 2) + "s"
-        + " | Sel: " + juce::String (durSec, 2) + "s"
-        + " | Fade: 10 ms",
+        + " | Sel: " + juce::String (durSec, 2) + "s",
         juce::dontSendNotification);
+}
+
+void ThrowFXAudioProcessorEditor::updateRenderStatusUI()
+{
+    const auto status = audioProcessor.getRenderStatus();
+    switch (status)
+    {
+        case OfflineRenderer::Status::Idle:
+            renderStatusLabel.setText ("Idle", juce::dontSendNotification);
+            renderStatusLabel.setColour (juce::Label::textColourId, juce::Colour (0xff8a99ad));
+            dragButton.setEnabled (false);
+            break;
+        case OfflineRenderer::Status::Rendering:
+            renderStatusLabel.setText ("Rendering...", juce::dontSendNotification);
+            renderStatusLabel.setColour (juce::Label::textColourId, juce::Colour (0xfff6a95b));
+            dragButton.setEnabled (false);
+            break;
+        case OfflineRenderer::Status::Ready:
+            renderStatusLabel.setText ("Ready", juce::dontSendNotification);
+            renderStatusLabel.setColour (juce::Label::textColourId, juce::Colour (0xff4ce0b3));
+            dragButton.setEnabled (true);
+            break;
+        case OfflineRenderer::Status::Error:
+            renderStatusLabel.setText ("Error", juce::dontSendNotification);
+            renderStatusLabel.setColour (juce::Label::textColourId, juce::Colour (0xffe05a5a));
+            dragButton.setEnabled (false);
+            break;
+    }
+}
+
+void ThrowFXAudioProcessorEditor::updateModeControlStates()
+{
+    const auto params = audioProcessor.getCurrentFXParameters();
+    const bool isStutter = (params.modeIndex == 1);
+
+    stutterRateLabel.setEnabled (isStutter);
+    stutterRateBox.setEnabled (isStutter);
+    stutterRepeatsLabel.setEnabled (isStutter);
+    stutterRepeatsSlider.setEnabled (isStutter);
+    stutterFadeInLabel.setEnabled (isStutter);
+    stutterFadeInSlider.setEnabled (isStutter);
+
+    const bool echoOn = params.echoEnabled;
+    delayTimeLabel.setEnabled (echoOn);
+    delayTimeBox.setEnabled (echoOn);
+    pingPongToggle.setEnabled (echoOn);
+    delayFeedbackLabel.setEnabled (echoOn);
+    delayFeedbackSlider.setEnabled (echoOn);
+    delayMixLabel.setEnabled (echoOn);
+    delayMixSlider.setEnabled (echoOn);
+
+    const bool revOn = params.reverbEnabled;
+    reverbSizeLabel.setEnabled (revOn);
+    reverbSizeSlider.setEnabled (revOn);
+    reverbDampingLabel.setEnabled (revOn);
+    reverbDampingSlider.setEnabled (revOn);
+    reverbMixLabel.setEnabled (revOn);
+    reverbMixSlider.setEnabled (revOn);
+
+    const bool fltOn = params.filterEnabled;
+    lowCutLabel.setEnabled (fltOn);
+    lowCutSlider.setEnabled (fltOn);
+    highCutLabel.setEnabled (fltOn);
+    highCutSlider.setEnabled (fltOn);
 }
 
 void ThrowFXAudioProcessorEditor::timerCallback()
@@ -187,18 +319,21 @@ void ThrowFXAudioProcessorEditor::timerCallback()
     const auto peak = audioProcessor.consumeLiveInputPeak();
     smoothedPeak = std::max (peak, smoothedPeak * 0.78f);
 
-    const auto bufferedSec = audioProcessor.getBufferedSeconds();
-    bufferLabel.setText ("Buffer: " + juce::String (bufferedSec, 1) + "s / 15.0s",
+    bufferLabel.setText ("Buf: " + juce::String (audioProcessor.getBufferedSeconds(), 1) + "s / 15s",
                          juce::dontSendNotification);
 
-    bpmLabel.setText ("BPM: " + juce::String (audioProcessor.getHostBpm(), 1),
+    bpmLabel.setText ("BPM " + juce::String (audioProcessor.getHostBpm(), 1),
                       juce::dontSendNotification);
 
     const bool playing = audioProcessor.isPreviewPlaying();
-    previewButton.setButtonText (playing ? "Stop Preview" : "Play Preview");
+    const bool ready = (audioProcessor.getRenderStatus() == OfflineRenderer::Status::Ready);
+    previewButton.setButtonText (playing ? "Stop" : "Play Preview");
     previewButton.setColour (juce::TextButton::buttonColourId,
                              playing ? juce::Colour (0xffd9534f) : juce::Colour (0xff26a67e));
-    previewButton.setEnabled (playing || audioProcessor.hasCapturedAudio());
+    previewButton.setEnabled (playing || ready);
+
+    updateRenderStatusUI();
+    updateModeControlStates();
 
     if (! ledBounds.isEmpty())
         repaint (ledBounds.expanded (4.0f).toNearestInt());
@@ -217,7 +352,7 @@ void ThrowFXAudioProcessorEditor::paint (juce::Graphics& g)
     const auto headerArea = bounds.withHeight (54.0f).reduced (20.0f, 10.0f);
     g.setColour (juce::Colour (0xfff0f4f8));
     g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("ThrowFX", headerArea.withWidth (130.0f), juce::Justification::centredLeft, false);
+    g.drawText ("ThrowFX", headerArea.withWidth (120.0f), juce::Justification::centredLeft, false);
 
     g.setColour (juce::Colour (0xff262e3c));
     g.drawHorizontalLine (54, 20.0f, bounds.getWidth() - 20.0f);
@@ -240,6 +375,15 @@ void ThrowFXAudioProcessorEditor::paint (juce::Graphics& g)
         g.fillEllipse (ledBounds);
     }
 
+    // Stutter bar background
+    if (! stutterBarBounds.isEmpty())
+    {
+        g.setColour (juce::Colour (0xff161b24));
+        g.fillRoundedRectangle (stutterBarBounds, 8.0f);
+        g.setColour (juce::Colour (0xff2b3342));
+        g.drawRoundedRectangle (stutterBarBounds.reduced (0.5f), 8.0f, 1.0f);
+    }
+
     auto drawCard = [&g] (juce::Rectangle<float> rect, const juce::String& title)
     {
         if (rect.isEmpty())
@@ -252,7 +396,7 @@ void ThrowFXAudioProcessorEditor::paint (juce::Graphics& g)
 
         g.setColour (juce::Colour (0xff82b8ff));
         g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText (title, rect.withHeight (26.0f).reduced (14.0f, 0.0f),
+        g.drawText (title, rect.withHeight (28.0f).reduced (14.0f, 0.0f),
                     juce::Justification::centredLeft, false);
     };
 
@@ -267,18 +411,21 @@ void ThrowFXAudioProcessorEditor::resized()
 
     // Header
     auto header = area.removeFromTop (54).reduced (20, 10);
-    header.removeFromLeft (130);
-    bpmLabel.setBounds (header.removeFromLeft (110));
+    header.removeFromLeft (120);
+    bpmLabel.setBounds (header.removeFromLeft (90));
+    modeBox.setBounds (header.removeFromLeft (130).reduced (0, 3));
+    header.removeFromLeft (10);
+    reverseToggle.setBounds (header.removeFromLeft (86));
 
-    captureButton.setBounds (header.removeFromRight (116).reduced (0, 2));
-    header.removeFromRight (12);
-    bufferLabel.setBounds (header.removeFromRight (156));
-    header.removeFromRight (8);
+    captureButton.setBounds (header.removeFromRight (104).reduced (0, 2));
+    header.removeFromRight (10);
+    bufferLabel.setBounds (header.removeFromRight (122));
+    header.removeFromRight (6);
     const auto ledArea = header.removeFromRight (14);
     ledBounds = ledArea.toFloat().withSizeKeepingCentre (10.0f, 10.0f);
 
-    // Bottom FX panel
-    auto fxArea = area.removeFromBottom (188).reduced (20, 10);
+    // Bottom FX panel (3 cards)
+    auto fxArea = area.removeFromBottom (188).reduced (20, 8);
     const auto cardGap = 12;
     const auto totalW = fxArea.getWidth() - cardGap * 2;
     const auto echoW = static_cast<int> (totalW * 0.42f);
@@ -294,8 +441,12 @@ void ThrowFXAudioProcessorEditor::resized()
     reverbCardBounds = reverbCard.toFloat();
     filterCardBounds = filterCard.toFloat();
 
+    echoEnabledToggle.setBounds (echoCard.getRight() - 56, echoCard.getY() + 3, 48, 22);
+    reverbEnabledToggle.setBounds (reverbCard.getRight() - 56, reverbCard.getY() + 3, 48, 22);
+    filterEnabledToggle.setBounds (filterCard.getRight() - 56, filterCard.getY() + 3, 48, 22);
+
     // Echo card layout
-    auto echoInner = echoCard.withTrimmedTop (26).reduced (12, 8);
+    auto echoInner = echoCard.withTrimmedTop (28).reduced (12, 8);
     auto echoLeft = echoInner.removeFromLeft (112);
     delayTimeLabel.setBounds (echoLeft.removeFromTop (18));
     delayTimeBox.setBounds (echoLeft.removeFromTop (28).reduced (2, 0));
@@ -311,7 +462,7 @@ void ThrowFXAudioProcessorEditor::resized()
     delayMixSlider.setBounds (echoInner.reduced (2, 0));
 
     // Reverb card layout
-    auto revInner = reverbCard.withTrimmedTop (26).reduced (10, 8);
+    auto revInner = reverbCard.withTrimmedTop (28).reduced (10, 8);
     const auto revKnobW = revInner.getWidth() / 3;
     auto rSizeArea = revInner.removeFromLeft (revKnobW);
     reverbSizeLabel.setBounds (rSizeArea.removeFromTop (18));
@@ -325,7 +476,7 @@ void ThrowFXAudioProcessorEditor::resized()
     reverbMixSlider.setBounds (revInner.reduced (2, 0));
 
     // Filter card layout
-    auto fltInner = filterCard.withTrimmedTop (26).reduced (10, 8);
+    auto fltInner = filterCard.withTrimmedTop (28).reduced (10, 8);
     const auto fltKnobW = fltInner.getWidth() / 2;
     auto lcArea = fltInner.removeFromLeft (fltKnobW);
     lowCutLabel.setBounds (lcArea.removeFromTop (18));
@@ -334,16 +485,33 @@ void ThrowFXAudioProcessorEditor::resized()
     highCutLabel.setBounds (fltInner.removeFromTop (18));
     highCutSlider.setBounds (fltInner.reduced (2, 0));
 
-    // Transport strip below waveform
-    auto transport = area.removeFromBottom (42).reduced (20, 6);
-    wetOnlyToggle.setBounds (transport.removeFromRight (92));
+    // Stutter bar above FX cards
+    auto stutterBar = area.removeFromBottom (42).reduced (20, 4);
+    stutterBarBounds = stutterBar.toFloat();
+    auto sInner = stutterBar.reduced (12, 4);
+    stutterRateLabel.setBounds (sInner.removeFromLeft (78));
+    stutterRateBox.setBounds (sInner.removeFromLeft (90).reduced (0, 1));
+    sInner.removeFromLeft (18);
+    stutterRepeatsLabel.setBounds (sInner.removeFromLeft (56));
+    stutterRepeatsSlider.setBounds (sInner.removeFromLeft (190));
+    sInner.removeFromLeft (18);
+    stutterFadeInLabel.setBounds (sInner.removeFromLeft (52));
+    stutterFadeInSlider.setBounds (sInner);
+
+    // Transport & Drag-to-Timeline strip below waveform
+    auto transport = area.removeFromBottom (44).reduced (20, 6);
+    dragButton.setBounds (transport.removeFromRight (142));
     transport.removeFromRight (8);
-    mutePassThroughToggle.setBounds (transport.removeFromRight (148));
+    renderStatusLabel.setBounds (transport.removeFromRight (86));
+    transport.removeFromRight (8);
+    wetOnlyToggle.setBounds (transport.removeFromRight (84));
+    transport.removeFromRight (6);
+    mutePassThroughToggle.setBounds (transport.removeFromRight (138));
+    transport.removeFromRight (8);
+    previewButton.setBounds (transport.removeFromRight (108));
     transport.removeFromRight (10);
-    previewButton.setBounds (transport.removeFromRight (126));
-    transport.removeFromRight (12);
     selectionLabel.setBounds (transport);
 
     // Waveform display takes remaining centre area
-    waveformDisplay.setBounds (area.reduced (20, 10));
+    waveformDisplay.setBounds (area.reduced (20, 8));
 }
