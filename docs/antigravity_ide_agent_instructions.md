@@ -50,6 +50,7 @@ Throw-Fx/
 │   │   ├── FXProcessor.h / .cpp      # Mode Throw/Stutter/Sweep, Reverse, Echo/Reverb/Filter ON/OFF, variasi beat lengkap
 │   │   └── OfflineRenderer.h / .cpp  # Background thread renderer + WAV 32-bit float writer + auto-trim -60 dB (juga untuk Preview identik)
 │   └── UI/
+│       ├── ThrowFXLookAndFeel.h      # Custom minimal dark vector LookAndFeel (pill toggles, rotary arcs)
 │       └── WaveformDisplay.h / .cpp  # Visualisasi waveform vektor & drag handle marker In/Out
 └── docs/
     ├── prd_breakdown_vocal_throw_fx_capture_plugin.md

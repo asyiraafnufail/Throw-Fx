@@ -1,9 +1,11 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 #include <memory>
 
 #include "PluginProcessor.h"
+#include "UI/ThrowFXLookAndFeel.h"
 #include "UI/WaveformDisplay.h"
 
 class DragToTimelineButton final : public juce::TextButton
@@ -61,42 +63,56 @@ private:
     void timerCallback() override;
     void handleCaptureClicked();
     void handlePreviewClicked();
+    void handleModeTabClicked (int modeIndex);
     void updateSelectionInfoLabel();
     void updateRenderStatusUI();
     void updateModeControlStates();
-    void configureRotarySlider (juce::Slider& slider, const juce::String& suffix = {});
-    void configureCaptionLabel (juce::Label& label, const juce::String& text);
-    void configureModuleToggle (juce::ToggleButton& button);
+    void configureRotarySlider (juce::Slider& slider, juce::Colour accent);
+    void configureLinearSlider (juce::Slider& slider, juce::Colour trackColour, int textBoxW);
+    void configureCaptionLabel (juce::Label& label, const juce::String& text, juce::Justification just = juce::Justification::centred);
+    void configurePillToggle (juce::ToggleButton& button, juce::Colour accent);
+    static void setPercentFormatter (juce::Slider& slider);
+    static void setFrequencyFormatter (juce::Slider& slider);
+    static void setSemitoneFormatter (juce::Slider& slider);
 
+    ThrowFXLookAndFeel lookAndFeel;
     ThrowFXAudioProcessor& audioProcessor;
     WaveformDisplay waveformDisplay;
 
-    // Header
+    // Header (4 mode tabs + bpm + capture)
+    std::array<juce::TextButton, 4> modeTabs;
     juce::Label bpmLabel;
-    juce::ComboBox modeBox;
-    juce::ToggleButton reverseToggle { "Reverse" };
     juce::Label bufferLabel;
     juce::TextButton captureButton { "CAPTURE" };
     juce::Rectangle<float> ledBounds;
     float smoothedPeak = 0.0f;
 
-    // Transport & Bounce strip
+    // Action bar
     juce::Label selectionLabel;
-    juce::TextButton previewButton { "Play Preview" };
-    juce::ToggleButton mutePassThroughToggle { "Mute Pass-through" };
+    juce::TextButton previewButton { "Play" };
+    juce::ToggleButton mutePassThroughToggle { "Mute" };
     juce::ToggleButton wetOnlyToggle { "Wet Only" };
+    juce::ToggleButton reverseToggle { "Reverse" };
     juce::Label renderStatusLabel;
     DragToTimelineButton dragButton;
 
-    // Stutter bar
+    // Voice & mode strip (contextual left + Pitch/Doubler right)
+    juce::Label modeHintLabel;
     juce::Label stutterRateLabel;
     juce::ComboBox stutterRateBox;
     juce::Label stutterRepeatsLabel;
     juce::Slider stutterRepeatsSlider;
     juce::Label stutterFadeInLabel;
     juce::Slider stutterFadeInSlider;
+    juce::Label tapeCurveLabel;
+    juce::Slider tapeCurveSlider;
 
-    // FX controls
+    juce::Label pitchLabel;
+    juce::Slider pitchSlider;
+    juce::Label doublerLabel;
+    juce::Slider doublerSlider;
+
+    // FX controls (3 cards)
     juce::ToggleButton echoEnabledToggle { "ON" };
     juce::ComboBox delayTimeBox;
     juce::ToggleButton pingPongToggle { "Ping-Pong" };
@@ -121,16 +137,18 @@ private:
     juce::Label lowCutLabel;
     juce::Label highCutLabel;
 
-    // Card bounds cached for painting
-    juce::Rectangle<float> stutterBarBounds;
+    // Cached card bounds
+    juce::Rectangle<float> voiceStripBounds;
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
     juce::Rectangle<float> filterCardBounds;
-    bool showingStutterBar = false;
+    int lastDisplayedMode = -1;
 
     // APVTS attachments
-    std::unique_ptr<ComboBoxAttachment> modeAtt;
     std::unique_ptr<ButtonAttachment>   reverseAtt;
+    std::unique_ptr<SliderAttachment>   pitchAtt;
+    std::unique_ptr<SliderAttachment>   doublerAtt;
+    std::unique_ptr<SliderAttachment>   tapeCurveAtt;
     std::unique_ptr<ButtonAttachment>   echoEnabledAtt;
     std::unique_ptr<ComboBoxAttachment> delayTimeAtt;
     std::unique_ptr<ButtonAttachment>   pingPongAtt;

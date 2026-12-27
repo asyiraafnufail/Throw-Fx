@@ -24,10 +24,14 @@ Memungkinkan produser musik, DJ, dan editor mashup di FL Studio untuk menangkap 
    * **Micro-Fade & Zero-Crossing:** Otomatis memasang fade tipis default `10 ms` (rentang 5–15 ms) pada titik potong `In` dan `Out` untuk mencegah *click/pop*.
    * **Grid Snap (v2):** Opsional snap ke grid beat berdasarkan BPM host FL Studio.
 3. **FX Processing Chain & Modes:**
-   * **Mode Processing (`Throw` / `Stutter` / `Vocal Sweep`):**
+   * **Mode Processing (`Throw` / `Stutter` / `Sweep` / `Tape Stop`):**
      * **Throw (Post-Vocal):** Efek menggema *setelah* potongan vokal (`Wet Only` default).
      * **Stutter (Rhythmic Chop, ala StutterVox):** Mengulang potongan `In`–`Out` sesuai BPM host dengan kontrol **`Rate`** (variasi beat lengkap), **`Repeats`** (`2`–`16` kali), dan **`Fade In`** (`0–100%` *volume ramp* agar repetisi naik mulus masuk ke vokal) + micro-fade bebas klik.
-     * **Vocal Sweep (Pre-Vocal Riser, ala BackVerb):** Otomatis *Reverse potongan → proses Reverb (+ Echo bila aktif) + Tail → Reverse balik*, menghasilkan *swelling riser* yang memuncak tepat sebelum vokal masuk.
+     * **Sweep (Pre-Vocal Riser, ala BackVerb):** Otomatis *Reverse potongan → proses Reverb (+ Echo bila aktif) + Tail → Reverse balik*, menghasilkan *swelling riser* yang memuncak tepat sebelum vokal masuk.
+     * **Tape Stop:** Efek vokal melambat dan turun pitch seperti vinyl/tape berhenti dengan kontrol **`Stop Curve`** (`0–100%`) + fade-out halus.
+   * **Voice Shaping (`Pitch` & `Doubler`):**
+     * **Pitch Shift (`-12` s.d. `+12 st`):** *Dual-grain overlap-add* agar pitch berubah (Deep/High voice) tanpa mengubah durasi/tempo.
+     * **Stereo Doubler (`Wide`, `0–100%`):** *Haas micro-delay* + modulasi LFO halus L/R untuk menebalkan dan melebarkan vokal.
    * **Toggle `Reverse`:** Membalik potongan audio untuk efek *reverse vocal chop/throw* kreatif (bisa dikombinasikan dengan efek apa saja).
    * **Saklar ON/OFF per Modul FX:** `Echo [ON/OFF]`, `Reverb [ON/OFF]`, dan `Filter [ON/OFF]` agar user bebas memilih efek yang diterapkan (Echo saja, Reverb saja, Phone/Lo-Fi filter saja, atau kombinasi).
    * **Wet Only / Dry + Wet Toggle:** Default `100% Wet Only` agar tidak terjadi suara dobel / *phase cancellation* saat ditempel di atas vokal asli di Playlist.

@@ -42,6 +42,7 @@ target_sources(ThrowFX
         Source/Engine/OfflineRenderer.cpp
         Source/Engine/OfflineRenderer.h
         Source/Engine/RingBufferCapture.h
+        Source/UI/ThrowFXLookAndFeel.h
         Source/UI/WaveformDisplay.cpp
         Source/UI/WaveformDisplay.h
 )
