@@ -78,6 +78,7 @@ private:
     ThrowFXLookAndFeel lookAndFeel;
     ThrowFXAudioProcessor& audioProcessor;
     WaveformDisplay waveformDisplay;
+    juce::TooltipWindow tooltipWindow { this, 500 };
 
     // Row 1: Header
     juce::ComboBox presetBox;

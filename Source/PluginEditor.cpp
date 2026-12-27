@@ -13,6 +13,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     presetBox.setTextWhenNothingSelected ("Preset...");
     presetBox.addItemList (ThrowFXAudioProcessor::getPresetNames(), 1);
     presetBox.onChange = [this] { handlePresetSelected(); };
+    presetBox.setTooltip ("Load a Vocal Throw preset");
     addAndMakeVisible (presetBox);
 
     bpmLabel.setColour (juce::Label::textColourId, juce::Colour (0xff7cc4fa));
@@ -28,6 +29,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffdc2626));
     recordButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     recordButton.onClick = [this] { handleRecordClicked(); };
+    recordButton.setTooltip ("Record incoming vocal audio (up to 30s). Click again to STOP.");
     addAndMakeVisible (recordButton);
 
     // Row 2: Waveform display
@@ -36,6 +38,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
         audioProcessor.setMarkerRange (inNorm, outNorm);
         updateSelectionInfoLabel();
     };
+    waveformDisplay.setTooltip (juce::String::fromUTF8 ("Drag to select word \xE2\x80\xA2 Scroll to zoom \xE2\x80\xA2 Right/Shift-drag to pan"));
     addAndMakeVisible (waveformDisplay);
 
     // Row 3: Action bar (Selection + Zoom + Raw/FX + Mute/Wet + Status + Drag)
@@ -58,11 +61,13 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     rawPreviewButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff334155));
     rawPreviewButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     rawPreviewButton.onClick = [this] { handleRawPreviewClicked(); };
+    rawPreviewButton.setTooltip ("Audition selected raw slice without FX (Shift+Space)");
     addAndMakeVisible (rawPreviewButton);
 
     previewButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff10b981));
     previewButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     previewButton.onClick = [this] { handlePreviewClicked(); };
+    previewButton.setTooltip ("Audition rendered Vocal Throw FX (Space)");
     addAndMakeVisible (previewButton);
 
     configurePillToggle (mutePassThroughToggle, juce::Colour (0xff94a3b8));
@@ -71,8 +76,10 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     {
         audioProcessor.setMutePassThrough (mutePassThroughToggle.getToggleState());
     };
+    mutePassThroughToggle.setTooltip ("Mute live DAW pass-through while previewing");
 
     configurePillToggle (wetOnlyToggle, juce::Colour (0xff34d399));
+    wetOnlyToggle.setTooltip ("Output FX tail only (recommended when layering under lead vocal)");
 
     renderStatusLabel.setFont (juce::FontOptions (10.5f, juce::Font::bold));
     renderStatusLabel.setJustificationType (juce::Justification::centred);
@@ -81,6 +88,7 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     dragButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffd97706));
     dragButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
     dragButton.setEnabled (false);
+    dragButton.setTooltip ("Drag rendered 32-bit float WAV directly onto FL Studio Playlist");
     addAndMakeVisible (dragButton);
 
     // Row 4: 3 clean FX cards (ECHO, REVERB, FILTER)
@@ -93,20 +101,28 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     configurePillToggle (pingPongToggle, juce::Colour (0xff60a5fa));
 
     configureRotarySlider (delayFeedbackSlider, juce::Colour (0xff3b82f6));
+    delayFeedbackSlider.setDoubleClickReturnValue (true, 0.45);
     setPercentFormatter (delayFeedbackSlider);
     configureRotarySlider (delayMixSlider, juce::Colour (0xff3b82f6));
+    delayMixSlider.setDoubleClickReturnValue (true, 0.65);
     setPercentFormatter (delayMixSlider);
 
     configureRotarySlider (reverbSizeSlider, juce::Colour (0xff38bdf8));
+    reverbSizeSlider.setDoubleClickReturnValue (true, 0.55);
     setPercentFormatter (reverbSizeSlider);
     configureRotarySlider (reverbMixSlider, juce::Colour (0xff38bdf8));
+    reverbMixSlider.setDoubleClickReturnValue (true, 0.35);
     setPercentFormatter (reverbMixSlider);
 
     configureRotarySlider (lowCutSlider, juce::Colour (0xff34d399));
+    lowCutSlider.setDoubleClickReturnValue (true, 180.0);
     setFrequencyFormatter (lowCutSlider);
     configureRotarySlider (highCutSlider, juce::Colour (0xff34d399));
+    highCutSlider.setDoubleClickReturnValue (true, 8000.0);
     setFrequencyFormatter (highCutSlider);
     configureRotarySlider (outputGainSlider, juce::Colour (0xfff59e0b));
+    outputGainSlider.setDoubleClickReturnValue (true, 0.0);
+    outputGainSlider.setTooltip ("Output trim (-12 to +6 dB). Double-click to reset to 0 dB.");
     setDecibelFormatter (outputGainSlider);
 
     configureCaptionLabel (delayTimeLabel, "Time");

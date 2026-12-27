@@ -18,24 +18,24 @@
 3. **Offline Render & Drag-and-Drop:**
    * `OfflineRenderer` berjalan di *background thread* dengan debounce 250 ms, instance `FXProcessor` lokal terpisah, penulisan atomik WAV 32-bit float stereo, dan `performExternalDragDropOfFiles()` dipanggil dari **Message Thread**.
    * Timpa file staging sebelum di-drag; buat nama unik `ThrowFX_YYYYMMDD_HHMMSS_<counter>.wav` setelah di-drag.
-4. **Pendekatan Iteratif per Fitur:**
-   * Matangkan **1 fitur efek** sampai benar-benar solid di FL Studio sebelum menambahkan fitur berikutnya.
+4. **Fokus Produk (*One Tool, One Job*):**
+   * **ThrowFX** dikunci secara eksklusif sebagai plugin **Vocal Throw** (BPM-sync Ping-Pong Echo + Reverb ber-Pre-Delay + Tone Filter + Out Gain + Wet Only). Jangan menambahkan efek di luar definisi Vocal Throw tanpa permintaan eksplisit user.
 
-## 2. Struktur Proyek Saat Ini (Fokus Fitur #1: `Throw`)
+## 2. Struktur Proyek (v1.2 Final — Pure Vocal Throw)
 
 ```text
 Throw-Fx/
 ├── CMakeLists.txt
 ├── Source/
-│   ├── PluginProcessor.h / .cpp      # Capture, BPM host, APVTS (Throw), Raw/FX Preview, State, Presets
-│   ├── PluginEditor.h / .cpp         # UI compact 4 baris (740x430)
+│   ├── PluginProcessor.h / .cpp      # Capture, BPM host, APVTS (Throw), Raw/FX Preview, Playhead, State, 5 Presets
+│   ├── PluginEditor.h / .cpp         # UI compact 4 baris (740x430), Space/Shift+Space, Double-click reset, Tooltips
 │   ├── Engine/
 │   │   ├── RingBufferCapture.h       # Lock-free selective REC/STOP buffer (30s stereo) + micro-fade 10 ms
-│   │   ├── FXProcessor.h / .cpp      # Vocal Throw (Echo BPM-sync + Reverb + HPF/LPF + dynamic tail)
+│   │   ├── FXProcessor.h / .cpp      # Vocal Throw DSP (Echo BPM-sync + Warmth, Reverb + Pre-Delay + Filter, Out Gain)
 │   │   └── OfflineRenderer.h / .cpp  # Background thread WAV 32-bit float writer
 │   └── UI/
 │       ├── ThrowFXLookAndFeel.h      # Custom minimal dark vector LookAndFeel
-│       └── WaveformDisplay.h / .cpp  # Live preview, click-drag select, IN/OUT markers, Zoom/Pan
+│       └── WaveformDisplay.h / .cpp  # Live preview, click-drag select, IN/OUT markers, Zoom/Pan, Playhead
 └── docs/
     ├── prd_breakdown_vocal_throw_fx_capture_plugin.md
     └── antigravity_ide_agent_instructions.md
@@ -49,5 +49,4 @@ cmake --build build-win --config Release --parallel
 
 ## 4. Status Saat Ini
 
-* **Fondasi inti + Fitur #1 (`Throw`) aktif & bersih** (seluruh fitur lain seperti `Sweep`, `Stutter`, `Tape Stop`, dan `Reverse` sudah dihapus sementara agar fokus mematangkan `Throw`).
-* Setelah `Throw` disetujui di FL Studio 2026, lanjutkan satu per satu ke **Fitur #2 (`Sweep`)**, lalu fitur berikutnya.
+* **ThrowFX v1.2 Final — Pure Vocal Throw** selesai, ter-build bersih (`0 error, 0 warning`), dan terpasang di `C:\Program Files\Common Files\VST3\ThrowFX.vst3`.

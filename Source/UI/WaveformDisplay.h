@@ -5,7 +5,8 @@
 #include <functional>
 #include <vector>
 
-class WaveformDisplay final : public juce::Component
+class WaveformDisplay final : public juce::Component,
+                              public juce::SettableTooltipClient
 {
 public:
     WaveformDisplay();

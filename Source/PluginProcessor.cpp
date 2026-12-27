@@ -374,6 +374,8 @@ juce::StringArray ThrowFXAudioProcessor::getPresetNames()
     return {
         "Vocal Throw 1/4",
         "Slapback 1/8",
+        "Dotted 1/8 Pop",
+        "Radio / Telephone 1/4",
         "Lush Fade Out"
     };
 }
@@ -425,7 +427,39 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("wetOnly", 1.0f);
             break;
 
-        case 2: // Lush Fade Out
+        case 2: // Dotted 1/8 Pop
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 5.0f); // 1/8D
+            setParam ("delayFeedback", 0.48f);
+            setParam ("delayMix", 0.68f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.50f);
+            setParam ("reverbMix", 0.30f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 220.0f);
+            setParam ("highCut", 9000.0f);
+            setParam ("outputGain", 0.0f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 3: // Radio / Telephone 1/4
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 6.0f); // 1/4
+            setParam ("delayFeedback", 0.52f);
+            setParam ("delayMix", 0.75f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.42f);
+            setParam ("reverbMix", 0.25f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 550.0f);
+            setParam ("highCut", 2800.0f);
+            setParam ("outputGain", 1.5f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 4: // Lush Fade Out
             setParam ("echoEnabled", 1.0f);
             setParam ("delayTime", 5.0f); // 1/8D
             setParam ("delayFeedback", 0.60f);
