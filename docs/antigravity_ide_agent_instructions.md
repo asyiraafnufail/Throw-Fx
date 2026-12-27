@@ -1,0 +1,97 @@
+# Agent Instructions — ThrowFX VST3 Plugin (FINAL - Windows 10 Boot Camp)
+
+**Target Environment:** Development & Testing di **Windows 10 x64 Boot Camp** (Visual Studio 2026 MSVC + CMake 4.x + Git).
+**Framework:** JUCE 8 (pinned release tag via CMake `FetchContent`) + C++20.
+**Target Format:** VST3 (`ThrowFX.vst3`) & Standalone.
+**Install Path VST3:** `C:\Program Files\Common Files\VST3\` (butuh Administrator) atau alternatif user-level tanpa Admin: `%LOCALAPPDATA%\Programs\Common\VST3\`
+**Target Host Uji:** FL Studio 2026 (Windows 10 x64).
+
+## 1. Peran & Aturan Wajib Agent
+
+Kamu adalah **Senior Audio DSP & JUCE C++ Engineer**. Tugasmu membangun plugin VST3 **ThrowFX** sesuai spesifikasi di `docs/prd_breakdown_vocal_throw_fx_capture_plugin.md` secara bertahap, bersih, *thread-safe*, dan kompatibel penuh dengan compiler **MSVC (Visual Studio 2026)**.
+
+### **Aturan Non-Negotiable:**
+
+1. **Real-Time Audio Safety (`processBlock`):**
+   * DILARANG melakukan alokasi memori (`new`, `malloc`, `std::vector::push_back`, `std::string`).
+   * DILARANG melakukan *file I/O*, *logging*, atau *blocking mutex lock*.
+   * Gunakan `juce::AbstractFifo` untuk memindahkan sampel audio dari `processBlock()` ke UI/Background thread.
+
+2. **Kompatibilitas Windows 10, MSVC, CMake & HiDPI:**
+   * Jangan pernah hardcode path OS (`C:\Users\...`). Selalu gunakan `juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)`.
+   * Gunakan **JUCE 8** dengan pinned release tag pada `FetchContent` agar kompatibel penuh dengan **CMake 4.x**.
+   * Sertakan `COPY_PLUGIN_AFTER_BUILD FALSE` di `CMakeLists.txt` agar build dari terminal non-Admin tidak gagal dengan error *Access Denied*.
+   * Sertakan header standar secara eksplisit (`#include <cmath>`, `#include <atomic>`, dsb.) agar bebas error MSVC.
+   * Gunakan `juce::ignoreUnused(...)` untuk parameter yang belum dipakai.
+   * Gunakan *vector drawing* bawaan JUCE agar UI tetap tajam pada display scaling **150%–200% (HiDPI Boot Camp, saat ini 200% / 192 DPI)**.
+   * Set target format CMake: `FORMATS VST3 Standalone`.
+
+3. **Offline Render & External Drag-and-Drop:**
+   * Offline render ke `.wav` (32-bit float stereo, mengikuti `sampleRate` host) WAJIB dijalankan di *background thread* (`juce::Thread` atau `juce::ThreadPool`).
+   * `OfflineRenderer` WAJIB memakai instance `FXProcessor` terpisah dari audio preview real-time agar tidak terjadi data race pada state DSP.
+   * Terapkan **debounce** (mis. 200–300 ms) dan pembatalan render sebelumnya saat user menggeser marker/knob.
+   * `juce::DragAndDropContainer::performExternalDragDropOfFiles()` WAJIB dipanggil dari **Message Thread** (mis. dari `mouseDrag()`), dan hanya jika file `.wav` sudah selesai ditulis, di-*flush*, dan stream writer sudah ditutup.
+
+4. **Penamaan File Unik & Persisten:**
+   * Simpan semua hasil render ke `%USERPROFILE%\Documents\ThrowFX_Bounces\`.
+   * Timpa/ganti file staging/terakhir jika file tersebut **belum pernah di-drag** agar folder tidak penuh oleh file sampah.
+   * Begitu file sudah di-drag ke FL Studio, render berikutnya WAJIB membuat nama file unik baru: `ThrowFX_YYYYMMDD_HHMMSS_<counter>.wav` agar Audio Clip yang sudah ada di Playlist tidak pernah tertimpa.
+
+## 2. Struktur Proyek Target
+
+```text
+Throw-Fx/
+├── CMakeLists.txt
+├── Source/
+│   ├── PluginProcessor.h / .cpp      # Audio pass-through, BPM host, RingBuffer capture, APVTS state
+│   ├── PluginEditor.h / .cpp         # UI utama, kontrol parameter, tombol Capture/Preview/Drag
+│   ├── Engine/
+│   │   ├── RingBufferCapture.h       # Lock-free circular buffer (15s stereo)
+│   │   ├── FXProcessor.h / .cpp      # Stereo Ping-Pong Echo (BPM-sync) + Reverb + HPF/LPF
+│   │   └── OfflineRenderer.h / .cpp  # Background thread renderer + WAV 32-bit float writer
+│   └── UI/
+│       └── WaveformDisplay.h / .cpp  # Visualisasi waveform vektor & drag handle marker In/Out
+└── docs/
+    ├── prd_breakdown_vocal_throw_fx_capture_plugin.md
+    └── antigravity_ide_agent_instructions.md
+```
+
+## 3. Rencana Eksekusi Bertahap (Milestones)
+
+Kerjakan satu milestone pada satu waktu. Pastikan setiap milestone **compile tanpa error** di Windows 10 (MSVC) sebelum lanjut ke milestone berikutnya.
+
+### **Milestone 1: Boilerplate CMake + JUCE + Plugin Kosong**
+* Buat `CMakeLists.txt` menggunakan `FetchContent` untuk **JUCE 8** (pinned tag) dengan `FORMATS VST3 Standalone` dan `COPY_PLUGIN_AFTER_BUILD FALSE`.
+* Implementasikan audio *pass-through* transparan + window UI kosong yang HiDPI-friendly.
+* **Perintah Build Windows (PowerShell):**
+  ```powershell
+  cmake -B build-win -G "Visual Studio 18 2026" -A x64
+  cmake --build build-win --config Release
+  ```
+* **Verifikasi:** `ThrowFX.vst3` adalah folder bundle. Buat folder tujuan terlebih dahulu jika belum ada, lalu salin dengan `Copy-Item -Recurse -Force` ke `C:\Program Files\Common Files\VST3\` (memerlukan PowerShell Administrator) atau ke `%LOCALAPPDATA%\Programs\Common\VST3\` (tanpa Admin), kemudian scan & load di **FL Studio 2026**.
+
+### **Milestone 2: Lock-Free Capture + Waveform + Marker In/Out**
+* Implementasikan `RingBufferCapture` (15 detik stereo, *lock-free*).
+* Tambahkan tombol `Capture` di UI untuk membekukan (*freeze*) buffer terakhir.
+* Gambar waveform di `WaveformDisplay` lengkap dengan 2 marker vertikal (`In` & `Out`) yang bisa digeser dengan mouse.
+* Terapkan micro-fade 10 ms di awal & akhir potongan agar bebas *click/pop*.
+
+### **Milestone 3: FX Engine (Echo + Reverb + Filter + Wet Only)**
+* Implementasikan `FXProcessor`: Stereo Ping-Pong Delay (BPM sync dari `AudioPlayHead`), `juce::dsp::Reverb`, serta Low-Cut (HPF) & High-Cut (LPF).
+* Tambahkan saklar `Wet Only` (default `true`).
+* Tambahkan fitur `Play Preview` dengan opsi `Mute Pass-through`.
+
+### **Milestone 4: Offline Pre-Render + Drag-and-Drop**
+* Implementasikan `OfflineRenderer` di *background thread* dengan instance `FXProcessor` terpisah, debounce, dan pembatalan render lama.
+* Render potongan `In`–`Out` + *tail padding* (dengan *soft-clip safety* & *auto-trim silence* -60 dB) ke `%USERPROFILE%\Documents\ThrowFX_Bounces\` (32-bit float stereo) dengan kebijakan penimpaan file sebelum di-drag / nama unik `ThrowFX_YYYYMMDD_HHMMSS_<counter>.wav` setelah di-drag.
+* Tampilkan indikator status `Rendering...` / `Ready`.
+* Sambungkan tombol `Drag to Timeline` ke `performExternalDragDropOfFiles()` pada **Message Thread**.
+
+### **Milestone 5: State Persistence & Uji FL Studio**
+* Simpan parameter FX & posisi marker melalui `getStateInformation()` / `setStateInformation()`.
+* Uji fitur **Smart Disable** di FL Studio 2026 Windows (pastikan Play Preview tetap bekerja saat timeline berhenti).
+* Pastikan tidak ada memory leak dan file `.wav` hasil drag tidak hilang/tertimpa.
+
+## 4. Instruksi Pertama untuk Agent
+
+Mulai dengan mengerjakan **Milestone 1**: buat `CMakeLists.txt` dan kerangka file minimal di dalam `Source/` yang mendukung *pass-through* audio dan kompilasi VST3/Standalone menggunakan **Visual Studio 2026 (MSVC)** di Windows 10. Jangan langsung menulis kode DSP kompleks sebelum Milestone 1 berhasil di-build.

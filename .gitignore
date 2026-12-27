@@ -1,0 +1,9 @@
+build-win/
+build/
+out/
+.vs/
+*.user
+*.suo
+*.VC.db
+.DS_Store
+Thumbs.db
