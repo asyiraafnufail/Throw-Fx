@@ -12,6 +12,7 @@ public:
     ~WaveformDisplay() override = default;
 
     void setAudioData (const juce::AudioBuffer<float>& buffer, double sampleRate);
+    void setRecordingPreview (const juce::AudioBuffer<float>& buffer, double sampleRate);
     void setMarkers (double inNorm, double outNorm, bool notify = false);
 
     double getInMarker() const noexcept  { return inMarker; }
@@ -39,6 +40,7 @@ private:
         None,
         InMarker,
         OutMarker,
+        SelectRegion,
         PanView
     };
 
@@ -64,6 +66,7 @@ private:
 
     juce::AudioBuffer<float> audioData;
     double currentSampleRate = 44100.0;
+    bool isShowingRecording = false;
 
     std::vector<float> minPeaksL;
     std::vector<float> maxPeaksL;
@@ -74,10 +77,10 @@ private:
     double viewStartNorm = 0.0;
     double viewEndNorm = 1.0;
 
-    double inMarker = 0.10;
-    double outMarker = 0.90;
+    double inMarker = 0.0;
+    double outMarker = 1.0;
     DragTarget activeDrag = DragTarget::None;
-    double panStartMouseNorm = 0.0;
+    double selectAnchorNorm = 0.0;
     double panStartViewStart = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformDisplay)

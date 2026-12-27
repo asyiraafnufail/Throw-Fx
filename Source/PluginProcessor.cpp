@@ -103,7 +103,7 @@ void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     previewPlaying.store (false, std::memory_order_release);
 
     const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-    ringBuffer.prepare (safeRate, 15.0, 4.0);
+    ringBuffer.prepare (safeRate, 30.0, 4.0);
 
     const auto maxPreviewSamples = std::max (1, static_cast<int> (std::ceil (safeRate * kMaxPreviewSeconds)));
     previewBuffers[0].setSize (2, maxPreviewSamples, false, true, false);
@@ -231,8 +231,12 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
 void ThrowFXAudioProcessor::timerCallback()
 {
-    ringBuffer.drain();
-    triggerOfflineRenderIfChanged();
+    const bool autoStopped = ringBuffer.drain();
+    if (autoStopped)
+        stopRecording();
+
+    if (! ringBuffer.isRecording())
+        triggerOfflineRenderIfChanged();
 }
 
 void ThrowFXAudioProcessor::triggerOfflineRenderIfChanged()
@@ -261,14 +265,21 @@ void ThrowFXAudioProcessor::triggerOfflineRenderIfChanged()
                                    currentParams);
 }
 
-bool ThrowFXAudioProcessor::captureLastBuffer()
+void ThrowFXAudioProcessor::startRecording()
 {
-    const bool ok = ringBuffer.captureSnapshot (capturedAudio, capturedSampleRate);
+    stopPreview();
+    ringBuffer.startRecording();
+}
+
+bool ThrowFXAudioProcessor::stopRecording()
+{
+    const bool ok = ringBuffer.stopRecordingAndCapture (capturedAudio, capturedSampleRate);
     if (ok)
     {
         ++captureRevision;
-        inMarkerNorm = std::clamp (inMarkerNorm, 0.0, 0.99);
-        outMarkerNorm = std::clamp (outMarkerNorm, inMarkerNorm + 0.002, 1.0);
+        inMarkerNorm = 0.0;
+        outMarkerNorm = 1.0;
+        hasRenderedOnce = false;
         triggerOfflineRenderIfChanged();
     }
     return ok;

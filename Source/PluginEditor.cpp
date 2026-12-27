@@ -24,10 +24,10 @@ ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor&
     bufferLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (bufferLabel);
 
-    captureButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2b7fff));
-    captureButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-    captureButton.onClick = [this] { handleCaptureClicked(); };
-    addAndMakeVisible (captureButton);
+    recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffdc2626));
+    recordButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    recordButton.onClick = [this] { handleRecordClicked(); };
+    addAndMakeVisible (recordButton);
 
     // Row 2: Waveform display
     waveformDisplay.onMarkersChanged = [this] (double inNorm, double outNorm)
@@ -219,18 +219,30 @@ void ThrowFXAudioProcessorEditor::handlePresetSelected()
     }
 }
 
-void ThrowFXAudioProcessorEditor::handleCaptureClicked()
+void ThrowFXAudioProcessorEditor::handleRecordClicked()
 {
-    if (audioProcessor.captureLastBuffer())
+    if (audioProcessor.isRecording())
     {
-        waveformDisplay.setAudioData (audioProcessor.getCapturedAudio(),
-                                      audioProcessor.getCapturedSampleRate());
-        waveformDisplay.setMarkers (audioProcessor.getInMarkerNorm(),
-                                    audioProcessor.getOutMarkerNorm(),
-                                    false);
+        if (audioProcessor.stopRecording())
+        {
+            waveformDisplay.setAudioData (audioProcessor.getCapturedAudio(),
+                                          audioProcessor.getCapturedSampleRate());
+            waveformDisplay.setMarkers (audioProcessor.getInMarkerNorm(),
+                                        audioProcessor.getOutMarkerNorm(),
+                                        false);
+        }
+        wasRecording = false;
+        updateSelectionInfoLabel();
+        updateRenderStatusUI();
     }
-    updateSelectionInfoLabel();
-    updateRenderStatusUI();
+    else
+    {
+        audioProcessor.startRecording();
+        wasRecording = true;
+        previewTickCounter = 0;
+        juce::AudioBuffer<float> empty;
+        waveformDisplay.setRecordingPreview (empty, audioProcessor.getCapturedSampleRate());
+    }
 }
 
 void ThrowFXAudioProcessorEditor::handlePreviewClicked()
@@ -326,8 +338,51 @@ void ThrowFXAudioProcessorEditor::timerCallback()
     const auto peak = audioProcessor.consumeLiveInputPeak();
     smoothedPeak = std::max (peak, smoothedPeak * 0.78f);
 
-    bufferLabel.setText (juce::String (audioProcessor.getBufferedSeconds(), 1) + "/15s",
-                         juce::dontSendNotification);
+    const bool recordingNow = audioProcessor.isRecording();
+    if (recordingNow)
+    {
+        recordButton.setButtonText ("STOP");
+        recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffef4444));
+        bufferLabel.setText ("REC " + juce::String (audioProcessor.getRecordedSeconds(), 1) + "s",
+                             juce::dontSendNotification);
+        bufferLabel.setColour (juce::Label::textColourId, juce::Colour (0xfff87171));
+
+        if ((++previewTickCounter % 2) == 0)
+        {
+            juce::AudioBuffer<float> liveTake;
+            double liveRate = 44100.0;
+            if (audioProcessor.copyLiveRecordingPreview (liveTake, liveRate))
+                waveformDisplay.setRecordingPreview (liveTake, liveRate);
+        }
+    }
+    else
+    {
+        recordButton.setButtonText ("REC");
+        recordButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xffdc2626));
+        bufferLabel.setColour (juce::Label::textColourId, juce::Colour (0xff94a3b8));
+
+        const auto takeSec = audioProcessor.hasCapturedAudio()
+            ? waveformDisplay.getTotalSeconds()
+            : 0.0;
+        bufferLabel.setText (takeSec > 0.0 ? (juce::String (takeSec, 1) + "s") : "0.0s",
+                             juce::dontSendNotification);
+
+        // Handle auto-stop when 30s limit is reached
+        if (wasRecording)
+        {
+            wasRecording = false;
+            if (audioProcessor.hasCapturedAudio())
+            {
+                waveformDisplay.setAudioData (audioProcessor.getCapturedAudio(),
+                                              audioProcessor.getCapturedSampleRate());
+                waveformDisplay.setMarkers (audioProcessor.getInMarkerNorm(),
+                                            audioProcessor.getOutMarkerNorm(),
+                                            false);
+            }
+            updateSelectionInfoLabel();
+        }
+    }
+
     bpmLabel.setText (juce::String (audioProcessor.getHostBpm(), 0) + " BPM",
                       juce::dontSendNotification);
 

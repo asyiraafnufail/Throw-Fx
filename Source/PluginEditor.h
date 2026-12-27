@@ -60,7 +60,7 @@ private:
     using ButtonAttachment   = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
     void timerCallback() override;
-    void handleCaptureClicked();
+    void handleRecordClicked();
     void handlePreviewClicked();
     void handleRawPreviewClicked();
     void handlePresetSelected();
@@ -81,9 +81,11 @@ private:
     juce::ComboBox presetBox;
     juce::Label bpmLabel;
     juce::Label bufferLabel;
-    juce::TextButton captureButton { "CAPTURE" };
+    juce::TextButton recordButton { "REC" };
     juce::Rectangle<float> ledBounds;
     float smoothedPeak = 0.0f;
+    bool wasRecording = false;
+    int previewTickCounter = 0;
 
     // Row 3: Action bar
     juce::Label selectionLabel;

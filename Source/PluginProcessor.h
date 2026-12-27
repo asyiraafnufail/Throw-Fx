@@ -42,12 +42,19 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // Capture & Marker API (Message Thread)
-    bool captureLastBuffer();
+    // Selective REC / STOP Capture & Marker API (Message Thread)
+    void startRecording();
+    bool stopRecording();
+    bool isRecording() const noexcept { return ringBuffer.isRecording(); }
+    double getRecordedSeconds() const noexcept { return ringBuffer.getRecordedSeconds(); }
+    bool copyLiveRecordingPreview (juce::AudioBuffer<float>& dest, double& outSampleRate) const
+    {
+        return ringBuffer.copyRecordingPreview (dest, outSampleRate);
+    }
+
     const juce::AudioBuffer<float>& getCapturedAudio() const noexcept { return capturedAudio; }
     double getCapturedSampleRate() const noexcept { return capturedSampleRate; }
     bool hasCapturedAudio() const noexcept { return capturedAudio.getNumSamples() > 0; }
-    double getBufferedSeconds() const noexcept { return ringBuffer.getBufferedSeconds(); }
     float consumeLiveInputPeak() noexcept { return liveInputPeak.exchange (0.0f, std::memory_order_acq_rel); }
 
     void setMarkerRange (double inNorm, double outNorm);
