@@ -63,18 +63,17 @@ private:
     void timerCallback() override;
     void handleCaptureClicked();
     void handlePreviewClicked();
+    void handleRawPreviewClicked();
     void handleModeTabClicked (int modeIndex);
     void handlePresetSelected();
     void updateSelectionInfoLabel();
     void updateRenderStatusUI();
     void updateModeControlStates();
     void configureRotarySlider (juce::Slider& slider, juce::Colour accent);
-    void configureLinearSlider (juce::Slider& slider, juce::Colour trackColour, int textBoxW);
-    void configureCaptionLabel (juce::Label& label, const juce::String& text, juce::Justification just = juce::Justification::centred);
+    void configureCaptionLabel (juce::Label& label, const juce::String& text);
     void configurePillToggle (juce::ToggleButton& button, juce::Colour accent);
     static void setPercentFormatter (juce::Slider& slider);
     static void setFrequencyFormatter (juce::Slider& slider);
-    static void setSemitoneFormatter (juce::Slider& slider);
 
     ThrowFXLookAndFeel lookAndFeel;
     ThrowFXAudioProcessor& audioProcessor;
@@ -88,20 +87,29 @@ private:
     juce::Rectangle<float> ledBounds;
     float smoothedPeak = 0.0f;
 
-    // Row 2: Mode Tabs + All FX toggle
+    // Row 2: Mode Tabs + Zoom + All FX
     std::array<juce::TextButton, 4> modeTabs;
+    juce::TextButton zoomOutButton { "-" };
+    juce::TextButton zoomResetButton { "1:1" };
+    juce::TextButton zoomInButton { "+" };
     juce::ToggleButton allFxToggle { "All FX" };
 
     // Row 4: Action bar
     juce::Label selectionLabel;
-    juce::TextButton previewButton { "Play" };
+    juce::TextButton rawPreviewButton { "Raw" };
+    juce::TextButton previewButton { "Play FX" };
     juce::ToggleButton mutePassThroughToggle { "Mute" };
     juce::ToggleButton wetOnlyToggle { "Wet Only" };
     juce::ToggleButton reverseToggle { "Reverse" };
     juce::Label renderStatusLabel;
     DragToTimelineButton dragButton;
 
-    // Controls shared across Simple & All FX views
+    // Mode-specific controls
+    juce::Label sweepLengthLabel;
+    juce::ComboBox sweepLengthBox;
+    juce::Label sweepCurveLabel;
+    juce::Slider sweepCurveSlider;
+
     juce::Label stutterRateLabel;
     juce::ComboBox stutterRateBox;
     juce::Label stutterRepeatsLabel;
@@ -111,11 +119,6 @@ private:
 
     juce::Label tapeCurveLabel;
     juce::Slider tapeCurveSlider;
-
-    juce::Label pitchLabel;
-    juce::Slider pitchSlider;
-    juce::Label doublerLabel;
-    juce::Slider doublerSlider;
 
     // Echo card
     juce::ToggleButton echoEnabledToggle { "ON" };
@@ -127,7 +130,6 @@ private:
     // Reverb card
     juce::ToggleButton reverbEnabledToggle { "ON" };
     juce::Slider reverbSizeSlider;
-    juce::Slider reverbDampingSlider;
     juce::Slider reverbMixSlider;
 
     // Filter card
@@ -139,7 +141,6 @@ private:
     juce::Label delayFeedbackLabel;
     juce::Label delayMixLabel;
     juce::Label reverbSizeLabel;
-    juce::Label reverbDampingLabel;
     juce::Label reverbMixLabel;
     juce::Label lowCutLabel;
     juce::Label highCutLabel;
@@ -147,7 +148,7 @@ private:
     // Cached card bounds
     juce::Rectangle<float> singleCardBounds;
     juce::String singleCardTitle;
-    juce::Rectangle<float> voiceStripBounds;
+    juce::Rectangle<float> modeStripBounds;
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
     juce::Rectangle<float> filterCardBounds;
@@ -156,8 +157,8 @@ private:
 
     // APVTS attachments
     std::unique_ptr<ButtonAttachment>   reverseAtt;
-    std::unique_ptr<SliderAttachment>   pitchAtt;
-    std::unique_ptr<SliderAttachment>   doublerAtt;
+    std::unique_ptr<ComboBoxAttachment> sweepLengthAtt;
+    std::unique_ptr<SliderAttachment>   sweepCurveAtt;
     std::unique_ptr<SliderAttachment>   tapeCurveAtt;
     std::unique_ptr<ButtonAttachment>   echoEnabledAtt;
     std::unique_ptr<ComboBoxAttachment> delayTimeAtt;
@@ -166,7 +167,6 @@ private:
     std::unique_ptr<SliderAttachment>   delayMixAtt;
     std::unique_ptr<ButtonAttachment>   reverbEnabledAtt;
     std::unique_ptr<SliderAttachment>   reverbSizeAtt;
-    std::unique_ptr<SliderAttachment>   reverbDampingAtt;
     std::unique_ptr<SliderAttachment>   reverbMixAtt;
     std::unique_ptr<ButtonAttachment>   filterEnabledAtt;
     std::unique_ptr<SliderAttachment>   lowCutAtt;

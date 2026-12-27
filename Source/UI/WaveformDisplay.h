@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
+#include <vector>
 
 class WaveformDisplay final : public juce::Component
 {
@@ -17,6 +18,11 @@ public:
     double getOutMarker() const noexcept { return outMarker; }
     double getTotalSeconds() const noexcept;
 
+    void zoomIn();
+    void zoomOut();
+    void resetZoom();
+    double getZoomFactor() const noexcept;
+
     std::function<void (double, double)> onMarkersChanged;
 
     void paint (juce::Graphics& g) override;
@@ -25,13 +31,15 @@ public:
     void mouseDown (const juce::MouseEvent& event) override;
     void mouseDrag (const juce::MouseEvent& event) override;
     void mouseUp (const juce::MouseEvent& event) override;
+    void mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
 
 private:
     enum class DragTarget
     {
         None,
         InMarker,
-        OutMarker
+        OutMarker,
+        PanView
     };
 
     juce::Rectangle<float> getWaveformArea() const noexcept;
@@ -39,6 +47,8 @@ private:
     double xToNorm (float x) const noexcept;
     double getMinMarkerGap() const noexcept;
     DragTarget hitTestMarker (juce::Point<float> pos) const noexcept;
+    void applyZoomAround (double anchorNorm, double factor);
+    void clampViewport() noexcept;
     void rebuildPeaks();
     void drawChannelWaveform (juce::Graphics& g,
                               juce::Rectangle<float> area,
@@ -61,9 +71,14 @@ private:
     std::vector<float> maxPeaksR;
     int cachedWidth = 0;
 
+    double viewStartNorm = 0.0;
+    double viewEndNorm = 1.0;
+
     double inMarker = 0.10;
     double outMarker = 0.90;
     DragTarget activeDrag = DragTarget::None;
+    double panStartMouseNorm = 0.0;
+    double panStartViewStart = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformDisplay)
 };

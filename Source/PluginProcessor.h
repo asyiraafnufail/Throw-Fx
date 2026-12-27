@@ -42,7 +42,7 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    // Milestone 2: Capture & Marker API (Message Thread)
+    // Capture & Marker API (Message Thread)
     bool captureLastBuffer();
     const juce::AudioBuffer<float>& getCapturedAudio() const noexcept { return capturedAudio; }
     double getCapturedSampleRate() const noexcept { return capturedSampleRate; }
@@ -55,19 +55,24 @@ public:
     double getOutMarkerNorm() const noexcept { return outMarkerNorm; }
     juce::AudioBuffer<float> getSelectedAudioWithMicroFade (double fadeMs = 10.0) const;
 
-    // Milestone 3 & 4: APVTS, Host BPM, Preview & Offline Bounce API
+    // APVTS, Host BPM, Preview & Offline Bounce API
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
     juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
     FXParameters getCurrentFXParameters() const noexcept;
     double getHostBpm() const noexcept { return hostBpm.load (std::memory_order_acquire); }
 
     void startPreview();
+    void startRawPreview();
     void stopPreview() noexcept;
     bool isPreviewPlaying() const noexcept { return previewPlaying.load (std::memory_order_acquire); }
+    bool isRawPreviewPlaying() const noexcept
+    {
+        return previewPlaying.load (std::memory_order_acquire)
+            && previewIsRaw.load (std::memory_order_acquire);
+    }
     void setMutePassThrough (bool shouldMute) noexcept { mutePassThrough.store (shouldMute, std::memory_order_release); }
     bool isMutePassThrough() const noexcept { return mutePassThrough.load (std::memory_order_acquire); }
 
-    // Presets
     static juce::StringArray getPresetNames();
     void applyPreset (int presetIndex);
 
@@ -78,6 +83,7 @@ public:
 private:
     void timerCallback() override;
     void triggerOfflineRenderIfChanged();
+    void queuePreviewBuffer (const juce::AudioBuffer<float>& source, bool isRaw);
 
     juce::AudioProcessorValueTreeState apvts;
 
@@ -90,7 +96,6 @@ private:
     double inMarkerNorm = 0.10;
     double outMarkerNorm = 0.90;
 
-    // Snapshot for change detection (message thread only)
     bool hasRenderedOnce = false;
     uint64_t lastRenderCaptureRev = 0;
     double lastRenderInNorm = -1.0;
@@ -100,21 +105,22 @@ private:
     std::atomic<float> liveInputPeak { 0.0f };
     std::atomic<double> hostBpm { 120.0 };
 
-    // Double-buffered preview playback (plays exact rendered output for 100% parity)
+    // Double-buffered preview playback (used for both FX & Raw audition)
     std::array<juce::AudioBuffer<float>, 2> previewBuffers;
     std::array<std::atomic<int>, 2> previewLengthSamples { 0, 0 };
     std::atomic<int> activePreviewSlot { 0 };
     std::atomic<bool> previewPlaying { false };
+    std::atomic<bool> previewIsRaw { false };
     std::atomic<bool> previewResetRequested { false };
     std::atomic<bool> mutePassThrough { false };
     std::atomic<bool> previewPrepared { false };
     int previewPlayhead = 0;
 
-    // Cached raw parameter pointers (lock-free read)
+    // Cached raw parameter pointers
     std::atomic<float>* paramMode = nullptr;
     std::atomic<float>* paramReverse = nullptr;
-    std::atomic<float>* paramPitchSemitones = nullptr;
-    std::atomic<float>* paramDoublerMix = nullptr;
+    std::atomic<float>* paramSweepLength = nullptr;
+    std::atomic<float>* paramSweepCurve = nullptr;
     std::atomic<float>* paramTapeStopCurve = nullptr;
     std::atomic<float>* paramEchoEnabled = nullptr;
     std::atomic<float>* paramDelayTime = nullptr;
@@ -123,7 +129,6 @@ private:
     std::atomic<float>* paramPingPong = nullptr;
     std::atomic<float>* paramReverbEnabled = nullptr;
     std::atomic<float>* paramReverbSize = nullptr;
-    std::atomic<float>* paramReverbDamping = nullptr;
     std::atomic<float>* paramReverbMix = nullptr;
     std::atomic<float>* paramFilterEnabled = nullptr;
     std::atomic<float>* paramLowCut = nullptr;

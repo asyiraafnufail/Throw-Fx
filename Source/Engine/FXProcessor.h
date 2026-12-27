@@ -10,9 +10,9 @@ struct FXParameters
     int modeIndex = 0;          // 0: Throw, 1: Stutter, 2: Sweep, 3: Tape Stop
     bool reverseInput = false;
 
-    int pitchSemitones = 0;     // -12..+12 (0 = bypass)
-    float doublerMix = 0.0f;    // 0..1 (0 = bypass)
-    float tapeStopCurve = 0.55f;// 0..1 (deceleration curve)
+    int sweepLengthIndex = 2;   // 0: 1/4, 1: 1/2, 2: 1 Bar, 3: 2 Bars
+    float sweepCurve = 0.55f;   // 0..1 exponential swell curve
+    float tapeStopCurve = 0.55f;// 0..1 deceleration curve
 
     bool echoEnabled = true;
     int delayDivisionIndex = 6; // default 1/4 in 12-item division list
@@ -22,7 +22,6 @@ struct FXParameters
 
     bool reverbEnabled = true;
     float reverbSize = 0.55f;
-    float reverbDamping = 0.45f;
     float reverbMix = 0.35f;
 
     bool filterEnabled = true;
@@ -40,8 +39,8 @@ struct FXParameters
     {
         return modeIndex == other.modeIndex
             && reverseInput == other.reverseInput
-            && pitchSemitones == other.pitchSemitones
-            && std::abs (doublerMix - other.doublerMix) < 1e-4f
+            && sweepLengthIndex == other.sweepLengthIndex
+            && std::abs (sweepCurve - other.sweepCurve) < 1e-4f
             && std::abs (tapeStopCurve - other.tapeStopCurve) < 1e-4f
             && echoEnabled == other.echoEnabled
             && delayDivisionIndex == other.delayDivisionIndex
@@ -50,7 +49,6 @@ struct FXParameters
             && pingPong == other.pingPong
             && reverbEnabled == other.reverbEnabled
             && std::abs (reverbSize - other.reverbSize) < 1e-4f
-            && std::abs (reverbDamping - other.reverbDamping) < 1e-4f
             && std::abs (reverbMix - other.reverbMix) < 1e-4f
             && filterEnabled == other.filterEnabled
             && std::abs (lowCutHz - other.lowCutHz) < 0.1f
@@ -70,12 +68,11 @@ struct FXParameters
 
 /**
  * Self-contained stereo FX chain:
- *   Voice shaping (Pitch Shift, Stereo Doubler) +
- *   Modes (Throw, Stutter, Sweep, Tape Stop) +
+ *   Modes (Throw, Stutter, BPM-locked Sweep, Tape Stop) +
  *   BPM-sync Ping-Pong Delay + Tone HPF/LPF + Reverb + Soft-Clip Safety.
  *
- * OfflineRenderer MUST use a separate FXProcessor instance (renderOffline creates
- * a local stack instance) to prevent any DSP state data race.
+ * OfflineRenderer creates a local stack instance inside renderOffline() so it
+ * never shares DSP state with any real-time thread.
  */
 class FXProcessor final
 {
@@ -85,18 +82,14 @@ public:
     static juce::StringArray getModeNames();
     static juce::StringArray getDivisionNames();
     static double getBeatsForDivision (int index) noexcept;
+    static juce::StringArray getSweepLengthNames();
+    static double getBeatsForSweepLength (int index) noexcept;
 
     void prepare (double sampleRate, int maxBlockSize);
     void reset();
 
-    /** Real-time safe as long as buffer is processed in chunks <= maxBlockSize. */
     void process (juce::AudioBuffer<float>& buffer, const FXParameters& params);
 
-    /**
-     * Full offline render supporting Throw, Stutter, Sweep, Tape Stop, Reverse,
-     * Pitch Shift (-12..+12 st), Stereo Doubler, per-module ON/OFF, tail padding,
-     * soft-clip safety, and -60 dB auto-trim.
-     */
     static juce::AudioBuffer<float> renderOffline (const juce::AudioBuffer<float>& inputSlice,
                                                    double sampleRate,
                                                    const FXParameters& params,
@@ -108,9 +101,8 @@ private:
     static float readLinearSample (const float* data, int numSamples, double pos) noexcept;
     static void reverseBuffer (juce::AudioBuffer<float>& buffer) noexcept;
     static void applyEdgeFade (juce::AudioBuffer<float>& buffer, double sampleRate, double fadeInMs, double fadeOutMs) noexcept;
-    static void applyPitchShift (juce::AudioBuffer<float>& buffer, double sampleRate, int semitones);
-    static void applyDoubler (juce::AudioBuffer<float>& buffer, double sampleRate, float mix);
     static void applyTapeStop (juce::AudioBuffer<float>& buffer, double sampleRate, float curve);
+    static void normalizePeak (juce::AudioBuffer<float>& buffer, float targetPeak = 0.7079f, float maxGain = 16.0f) noexcept;
     static juce::AudioBuffer<float> buildStutterBuffer (const juce::AudioBuffer<float>& source,
                                                         double sampleRate,
                                                         const FXParameters& params);
@@ -118,7 +110,7 @@ private:
                                  double sampleRate,
                                  bool trimLeading,
                                  bool trimTrailing,
-                                 float threshold = 0.001f); // -60 dB
+                                 float threshold = 0.001f);
 
     void processChunk (float* left, float* right, int numSamples, const FXParameters& params);
 

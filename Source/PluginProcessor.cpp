@@ -14,18 +14,18 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
 
     params.push_back (std::make_unique<juce::AudioParameterChoice> (
         juce::ParameterID { "mode", 1 }, "Mode",
-        FXProcessor::getModeNames(), 0)); // default Throw
+        FXProcessor::getModeNames(), 0));
 
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "reverse", 1 }, "Reverse", false));
 
-    params.push_back (std::make_unique<juce::AudioParameterInt> (
-        juce::ParameterID { "pitchSemitones", 1 }, "Pitch",
-        -12, 12, 0));
+    params.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { "sweepLength", 1 }, "Sweep Length",
+        FXProcessor::getSweepLengthNames(), 2)); // default 1 Bar
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "doublerMix", 1 }, "Doubler",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.0f));
+        juce::ParameterID { "sweepCurve", 1 }, "Sweep Curve",
+        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "tapeStopCurve", 1 }, "Tape Stop Curve",
@@ -55,10 +55,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "reverbSize", 1 }, "Reverb Size",
         juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f));
-
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "reverbDamping", 1 }, "Reverb Damping",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.45f));
 
     params.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { "reverbMix", 1 }, "Reverb Mix",
@@ -101,8 +97,8 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
 {
     paramMode           = apvts.getRawParameterValue ("mode");
     paramReverse        = apvts.getRawParameterValue ("reverse");
-    paramPitchSemitones = apvts.getRawParameterValue ("pitchSemitones");
-    paramDoublerMix     = apvts.getRawParameterValue ("doublerMix");
+    paramSweepLength    = apvts.getRawParameterValue ("sweepLength");
+    paramSweepCurve     = apvts.getRawParameterValue ("sweepCurve");
     paramTapeStopCurve  = apvts.getRawParameterValue ("tapeStopCurve");
     paramEchoEnabled    = apvts.getRawParameterValue ("echoEnabled");
     paramDelayTime      = apvts.getRawParameterValue ("delayTime");
@@ -111,7 +107,6 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
     paramPingPong       = apvts.getRawParameterValue ("pingPong");
     paramReverbEnabled  = apvts.getRawParameterValue ("reverbEnabled");
     paramReverbSize     = apvts.getRawParameterValue ("reverbSize");
-    paramReverbDamping  = apvts.getRawParameterValue ("reverbDamping");
     paramReverbMix      = apvts.getRawParameterValue ("reverbMix");
     paramFilterEnabled  = apvts.getRawParameterValue ("filterEnabled");
     paramLowCut         = apvts.getRawParameterValue ("lowCut");
@@ -129,56 +124,16 @@ ThrowFXAudioProcessor::~ThrowFXAudioProcessor()
     stopTimer();
 }
 
-const juce::String ThrowFXAudioProcessor::getName() const
-{
-    return JucePlugin_Name;
-}
-
-bool ThrowFXAudioProcessor::acceptsMidi() const
-{
-    return false;
-}
-
-bool ThrowFXAudioProcessor::producesMidi() const
-{
-    return false;
-}
-
-bool ThrowFXAudioProcessor::isMidiEffect() const
-{
-    return false;
-}
-
-double ThrowFXAudioProcessor::getTailLengthSeconds() const
-{
-    return 4.0;
-}
-
-int ThrowFXAudioProcessor::getNumPrograms()
-{
-    return 1;
-}
-
-int ThrowFXAudioProcessor::getCurrentProgram()
-{
-    return 0;
-}
-
-void ThrowFXAudioProcessor::setCurrentProgram (int index)
-{
-    juce::ignoreUnused (index);
-}
-
-const juce::String ThrowFXAudioProcessor::getProgramName (int index)
-{
-    juce::ignoreUnused (index);
-    return {};
-}
-
-void ThrowFXAudioProcessor::changeProgramName (int index, const juce::String& newName)
-{
-    juce::ignoreUnused (index, newName);
-}
+const juce::String ThrowFXAudioProcessor::getName() const { return JucePlugin_Name; }
+bool ThrowFXAudioProcessor::acceptsMidi() const { return false; }
+bool ThrowFXAudioProcessor::producesMidi() const { return false; }
+bool ThrowFXAudioProcessor::isMidiEffect() const { return false; }
+double ThrowFXAudioProcessor::getTailLengthSeconds() const { return 4.0; }
+int ThrowFXAudioProcessor::getNumPrograms() { return 1; }
+int ThrowFXAudioProcessor::getCurrentProgram() { return 0; }
+void ThrowFXAudioProcessor::setCurrentProgram (int index) { juce::ignoreUnused (index); }
+const juce::String ThrowFXAudioProcessor::getProgramName (int index) { juce::ignoreUnused (index); return {}; }
+void ThrowFXAudioProcessor::changeProgramName (int index, const juce::String& newName) { juce::ignoreUnused (index, newName); }
 
 void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
@@ -211,9 +166,7 @@ bool ThrowFXAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 
     if (mainOut != juce::AudioChannelSet::mono()
         && mainOut != juce::AudioChannelSet::stereo())
-    {
         return false;
-    }
 
     return mainIn == mainOut;
 }
@@ -223,8 +176,8 @@ FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
     FXParameters p;
     p.modeIndex          = paramMode != nullptr ? static_cast<int> (std::llround (paramMode->load (std::memory_order_relaxed))) : 0;
     p.reverseInput       = paramReverse != nullptr ? (paramReverse->load (std::memory_order_relaxed) >= 0.5f) : false;
-    p.pitchSemitones     = paramPitchSemitones != nullptr ? static_cast<int> (std::llround (paramPitchSemitones->load (std::memory_order_relaxed))) : 0;
-    p.doublerMix         = paramDoublerMix != nullptr ? paramDoublerMix->load (std::memory_order_relaxed) : 0.0f;
+    p.sweepLengthIndex   = paramSweepLength != nullptr ? static_cast<int> (std::llround (paramSweepLength->load (std::memory_order_relaxed))) : 2;
+    p.sweepCurve         = paramSweepCurve != nullptr ? paramSweepCurve->load (std::memory_order_relaxed) : 0.55f;
     p.tapeStopCurve      = paramTapeStopCurve != nullptr ? paramTapeStopCurve->load (std::memory_order_relaxed) : 0.55f;
     p.echoEnabled        = paramEchoEnabled != nullptr ? (paramEchoEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.delayDivisionIndex = paramDelayTime != nullptr ? static_cast<int> (std::llround (paramDelayTime->load (std::memory_order_relaxed))) : 6;
@@ -233,7 +186,6 @@ FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
     p.pingPong           = paramPingPong != nullptr ? (paramPingPong->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.reverbEnabled      = paramReverbEnabled != nullptr ? (paramReverbEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.reverbSize         = paramReverbSize != nullptr ? paramReverbSize->load (std::memory_order_relaxed) : 0.55f;
-    p.reverbDamping      = paramReverbDamping != nullptr ? paramReverbDamping->load (std::memory_order_relaxed) : 0.45f;
     p.reverbMix          = paramReverbMix != nullptr ? paramReverbMix->load (std::memory_order_relaxed) : 0.35f;
     p.filterEnabled      = paramFilterEnabled != nullptr ? (paramFilterEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.lowCutHz           = paramLowCut != nullptr ? paramLowCut->load (std::memory_order_relaxed) : 180.0f;
@@ -363,7 +315,7 @@ bool ThrowFXAudioProcessor::captureLastBuffer()
     {
         ++captureRevision;
         inMarkerNorm = std::clamp (inMarkerNorm, 0.0, 0.99);
-        outMarkerNorm = std::clamp (outMarkerNorm, inMarkerNorm + 0.005, 1.0);
+        outMarkerNorm = std::clamp (outMarkerNorm, inMarkerNorm + 0.002, 1.0);
         triggerOfflineRenderIfChanged();
     }
     return ok;
@@ -371,8 +323,8 @@ bool ThrowFXAudioProcessor::captureLastBuffer()
 
 void ThrowFXAudioProcessor::setMarkerRange (double inNorm, double outNorm)
 {
-    inMarkerNorm = std::clamp (inNorm, 0.0, 0.995);
-    outMarkerNorm = std::clamp (outNorm, inMarkerNorm + 0.005, 1.0);
+    inMarkerNorm = std::clamp (inNorm, 0.0, 0.998);
+    outMarkerNorm = std::clamp (outNorm, inMarkerNorm + 0.002, 1.0);
 }
 
 juce::AudioBuffer<float> ThrowFXAudioProcessor::getSelectedAudioWithMicroFade (double fadeMs) const
@@ -384,9 +336,31 @@ juce::AudioBuffer<float> ThrowFXAudioProcessor::getSelectedAudioWithMicroFade (d
                                                              fadeMs);
 }
 
+void ThrowFXAudioProcessor::queuePreviewBuffer (const juce::AudioBuffer<float>& source, bool isRaw)
+{
+    if (! previewPrepared.load (std::memory_order_acquire) || source.getNumSamples() <= 0)
+        return;
+
+    const auto nextSlot = 1 - activePreviewSlot.load (std::memory_order_acquire);
+    auto& dst = previewBuffers[static_cast<size_t> (nextSlot)];
+    const auto capacity = dst.getNumSamples();
+    if (capacity <= 0)
+        return;
+
+    const auto copyLen = std::min (source.getNumSamples(), capacity);
+    dst.copyFrom (0, 0, source, 0, 0, copyLen);
+    dst.copyFrom (1, 0, source, source.getNumChannels() > 1 ? 1 : 0, 0, copyLen);
+
+    previewLengthSamples[static_cast<size_t> (nextSlot)].store (copyLen, std::memory_order_release);
+    previewIsRaw.store (isRaw, std::memory_order_release);
+    previewResetRequested.store (true, std::memory_order_release);
+    activePreviewSlot.store (nextSlot, std::memory_order_release);
+    previewPlaying.store (true, std::memory_order_release);
+}
+
 void ThrowFXAudioProcessor::startPreview()
 {
-    if (! hasCapturedAudio() || ! previewPrepared.load (std::memory_order_acquire))
+    if (! hasCapturedAudio())
         return;
 
     juce::AudioBuffer<float> rendered;
@@ -395,21 +369,16 @@ void ThrowFXAudioProcessor::startPreview()
         return;
 
     juce::ignoreUnused (renderedRate);
+    queuePreviewBuffer (rendered, false);
+}
 
-    const auto nextSlot = 1 - activePreviewSlot.load (std::memory_order_acquire);
-    auto& dst = previewBuffers[static_cast<size_t> (nextSlot)];
-    const auto capacity = dst.getNumSamples();
-    if (capacity <= 0)
+void ThrowFXAudioProcessor::startRawPreview()
+{
+    if (! hasCapturedAudio())
         return;
 
-    const auto copyLen = std::min (rendered.getNumSamples(), capacity);
-    dst.copyFrom (0, 0, rendered, 0, 0, copyLen);
-    dst.copyFrom (1, 0, rendered, rendered.getNumChannels() > 1 ? 1 : 0, 0, copyLen);
-
-    previewLengthSamples[static_cast<size_t> (nextSlot)].store (copyLen, std::memory_order_release);
-    previewResetRequested.store (true, std::memory_order_release);
-    activePreviewSlot.store (nextSlot, std::memory_order_release);
-    previewPlaying.store (true, std::memory_order_release);
+    const auto raw = getSelectedAudioWithMicroFade (10.0);
+    queuePreviewBuffer (raw, true);
 }
 
 void ThrowFXAudioProcessor::stopPreview() noexcept
@@ -422,10 +391,9 @@ juce::StringArray ThrowFXAudioProcessor::getPresetNames()
     return {
         "Vocal Throw 1/4",
         "Lush Fade Out",
-        "Pre-Vocal Sweep",
+        "Pre-Vocal Sweep (1 Bar)",
         "1/16 Stutter Build",
-        "Vinyl Tape Stop",
-        "Deep Wide Chop"
+        "Vinyl Tape Stop"
     };
 }
 
@@ -447,16 +415,13 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
         case 0: // Vocal Throw 1/4
             setParam ("mode", 0.0f);
             setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", 0.0f);
-            setParam ("doublerMix", 0.0f);
             setParam ("echoEnabled", 1.0f);
-            setParam ("delayTime", 6.0f); // 1/4
+            setParam ("delayTime", 6.0f);
             setParam ("delayFeedback", 0.45f);
             setParam ("delayMix", 0.65f);
             setParam ("pingPong", 1.0f);
             setParam ("reverbEnabled", 1.0f);
             setParam ("reverbSize", 0.55f);
-            setParam ("reverbDamping", 0.45f);
             setParam ("reverbMix", 0.35f);
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 180.0f);
@@ -467,16 +432,13 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
         case 1: // Lush Fade Out
             setParam ("mode", 0.0f);
             setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", 0.0f);
-            setParam ("doublerMix", 0.25f);
             setParam ("echoEnabled", 1.0f);
-            setParam ("delayTime", 5.0f); // 1/8D
+            setParam ("delayTime", 5.0f);
             setParam ("delayFeedback", 0.58f);
             setParam ("delayMix", 0.60f);
             setParam ("pingPong", 1.0f);
             setParam ("reverbEnabled", 1.0f);
             setParam ("reverbSize", 0.82f);
-            setParam ("reverbDamping", 0.35f);
             setParam ("reverbMix", 0.60f);
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 220.0f);
@@ -484,18 +446,17 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("wetOnly", 1.0f);
             break;
 
-        case 2: // Pre-Vocal Sweep
+        case 2: // Pre-Vocal Sweep (1 Bar)
             setParam ("mode", 2.0f);
             setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", 0.0f);
-            setParam ("doublerMix", 0.0f);
+            setParam ("sweepLength", 2.0f); // 1 Bar
+            setParam ("sweepCurve", 0.55f);
             setParam ("echoEnabled", 0.0f);
             setParam ("reverbEnabled", 1.0f);
             setParam ("reverbSize", 0.85f);
-            setParam ("reverbDamping", 0.30f);
-            setParam ("reverbMix", 0.72f);
+            setParam ("reverbMix", 1.0f);
             setParam ("filterEnabled", 1.0f);
-            setParam ("lowCut", 200.0f);
+            setParam ("lowCut", 220.0f);
             setParam ("highCut", 9000.0f);
             setParam ("wetOnly", 1.0f);
             break;
@@ -503,15 +464,12 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
         case 3: // 1/16 Stutter Build
             setParam ("mode", 1.0f);
             setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", 0.0f);
-            setParam ("doublerMix", 0.15f);
-            setParam ("stutterRate", 1.0f); // 1/16
+            setParam ("stutterRate", 1.0f);
             setParam ("stutterRepeats", 6.0f);
             setParam ("stutterFadeIn", 0.65f);
             setParam ("echoEnabled", 0.0f);
             setParam ("reverbEnabled", 1.0f);
             setParam ("reverbSize", 0.45f);
-            setParam ("reverbDamping", 0.50f);
             setParam ("reverbMix", 0.20f);
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 220.0f);
@@ -522,35 +480,10 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
         case 4: // Vinyl Tape Stop
             setParam ("mode", 3.0f);
             setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", 0.0f);
-            setParam ("doublerMix", 0.0f);
             setParam ("tapeStopCurve", 0.60f);
             setParam ("echoEnabled", 0.0f);
-            setParam ("reverbEnabled", 1.0f);
-            setParam ("reverbSize", 0.40f);
-            setParam ("reverbDamping", 0.55f);
-            setParam ("reverbMix", 0.15f);
+            setParam ("reverbEnabled", 0.0f);
             setParam ("filterEnabled", 0.0f);
-            setParam ("wetOnly", 0.0f);
-            break;
-
-        case 5: // Deep Wide Chop
-            setParam ("mode", 0.0f);
-            setParam ("reverse", 0.0f);
-            setParam ("pitchSemitones", -12.0f);
-            setParam ("doublerMix", 0.75f);
-            setParam ("echoEnabled", 1.0f);
-            setParam ("delayTime", 3.0f); // 1/8
-            setParam ("delayFeedback", 0.35f);
-            setParam ("delayMix", 0.45f);
-            setParam ("pingPong", 1.0f);
-            setParam ("reverbEnabled", 1.0f);
-            setParam ("reverbSize", 0.50f);
-            setParam ("reverbDamping", 0.45f);
-            setParam ("reverbMix", 0.30f);
-            setParam ("filterEnabled", 1.0f);
-            setParam ("lowCut", 120.0f);
-            setParam ("highCut", 7500.0f);
             setParam ("wetOnly", 0.0f);
             break;
 
@@ -559,15 +492,8 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
     }
 }
 
-bool ThrowFXAudioProcessor::hasEditor() const
-{
-    return true;
-}
-
-juce::AudioProcessorEditor* ThrowFXAudioProcessor::createEditor()
-{
-    return new ThrowFXAudioProcessorEditor (*this);
-}
+bool ThrowFXAudioProcessor::hasEditor() const { return true; }
+juce::AudioProcessorEditor* ThrowFXAudioProcessor::createEditor() { return new ThrowFXAudioProcessorEditor (*this); }
 
 void ThrowFXAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {

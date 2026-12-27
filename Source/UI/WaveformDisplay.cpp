@@ -5,10 +5,11 @@
 
 namespace
 {
-    constexpr float kTopLabelMargin = 24.0f;
+    constexpr float kTopLabelMargin = 22.0f;
     constexpr float kSidePadding = 10.0f;
     constexpr float kBottomPadding = 10.0f;
     constexpr float kHitTolerancePx = 10.0f;
+    constexpr double kMinViewSpan = 0.02; // up to 50x zoom
 }
 
 WaveformDisplay::WaveformDisplay()
@@ -20,6 +21,8 @@ void WaveformDisplay::setAudioData (const juce::AudioBuffer<float>& buffer, doub
 {
     audioData.makeCopyOf (buffer);
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
+    viewStartNorm = 0.0;
+    viewEndNorm = 1.0;
     rebuildPeaks();
     repaint();
 }
@@ -27,8 +30,8 @@ void WaveformDisplay::setAudioData (const juce::AudioBuffer<float>& buffer, doub
 void WaveformDisplay::setMarkers (double inNorm, double outNorm, bool notify)
 {
     const auto minGap = getMinMarkerGap();
-    auto newIn = std::clamp (inNorm, 0.0, 1.0 - minGap);
-    auto newOut = std::clamp (outNorm, newIn + minGap, 1.0);
+    const auto newIn = std::clamp (inNorm, 0.0, 1.0 - minGap);
+    const auto newOut = std::clamp (outNorm, newIn + minGap, 1.0);
 
     inMarker = newIn;
     outMarker = newOut;
@@ -46,6 +49,58 @@ double WaveformDisplay::getTotalSeconds() const noexcept
     return static_cast<double> (audioData.getNumSamples()) / currentSampleRate;
 }
 
+double WaveformDisplay::getZoomFactor() const noexcept
+{
+    const auto span = std::max (kMinViewSpan, viewEndNorm - viewStartNorm);
+    return 1.0 / span;
+}
+
+void WaveformDisplay::clampViewport() noexcept
+{
+    auto span = std::clamp (viewEndNorm - viewStartNorm, kMinViewSpan, 1.0);
+    viewStartNorm = std::clamp (viewStartNorm, 0.0, 1.0 - span);
+    viewEndNorm = viewStartNorm + span;
+}
+
+void WaveformDisplay::applyZoomAround (double anchorNorm, double factor)
+{
+    if (audioData.getNumSamples() <= 0)
+        return;
+
+    const auto oldSpan = std::max (kMinViewSpan, viewEndNorm - viewStartNorm);
+    const auto newSpan = std::clamp (oldSpan * factor, kMinViewSpan, 1.0);
+    const auto clampedAnchor = std::clamp (anchorNorm, 0.0, 1.0);
+    const auto relPos = (clampedAnchor - viewStartNorm) / oldSpan;
+
+    viewStartNorm = clampedAnchor - relPos * newSpan;
+    viewEndNorm = viewStartNorm + newSpan;
+    clampViewport();
+    rebuildPeaks();
+    repaint();
+}
+
+void WaveformDisplay::zoomIn()
+{
+    const auto center = 0.5 * (inMarker + outMarker);
+    const auto anchor = (center >= viewStartNorm && center <= viewEndNorm)
+        ? center
+        : 0.5 * (viewStartNorm + viewEndNorm);
+    applyZoomAround (anchor, 0.6);
+}
+
+void WaveformDisplay::zoomOut()
+{
+    applyZoomAround (0.5 * (viewStartNorm + viewEndNorm), 1.65);
+}
+
+void WaveformDisplay::resetZoom()
+{
+    viewStartNorm = 0.0;
+    viewEndNorm = 1.0;
+    rebuildPeaks();
+    repaint();
+}
+
 juce::Rectangle<float> WaveformDisplay::getWaveformArea() const noexcept
 {
     return getLocalBounds().toFloat()
@@ -58,7 +113,9 @@ juce::Rectangle<float> WaveformDisplay::getWaveformArea() const noexcept
 float WaveformDisplay::normToX (double norm) const noexcept
 {
     const auto area = getWaveformArea();
-    return area.getX() + static_cast<float> (std::clamp (norm, 0.0, 1.0)) * area.getWidth();
+    const auto span = std::max (kMinViewSpan, viewEndNorm - viewStartNorm);
+    const auto t = (norm - viewStartNorm) / span;
+    return area.getX() + static_cast<float> (t) * area.getWidth();
 }
 
 double WaveformDisplay::xToNorm (float x) const noexcept
@@ -67,7 +124,8 @@ double WaveformDisplay::xToNorm (float x) const noexcept
     if (area.getWidth() <= 0.0f)
         return 0.0;
 
-    return std::clamp (static_cast<double> ((x - area.getX()) / area.getWidth()), 0.0, 1.0);
+    const auto rel = std::clamp (static_cast<double> ((x - area.getX()) / area.getWidth()), 0.0, 1.0);
+    return std::clamp (viewStartNorm + rel * (viewEndNorm - viewStartNorm), 0.0, 1.0);
 }
 
 double WaveformDisplay::getMinMarkerGap() const noexcept
@@ -76,7 +134,7 @@ double WaveformDisplay::getMinMarkerGap() const noexcept
     if (totalSec <= 0.0)
         return 0.01;
 
-    return std::clamp (std::max (0.005, 0.02 / totalSec), 0.005, 0.5);
+    return std::clamp (std::max (0.002, 0.02 / totalSec), 0.002, 0.5);
 }
 
 WaveformDisplay::DragTarget WaveformDisplay::hitTestMarker (juce::Point<float> pos) const noexcept
@@ -121,19 +179,24 @@ void WaveformDisplay::rebuildPeaks()
     const auto* left = audioData.getReadPointer (0);
     const auto* right = numChannels > 1 ? audioData.getReadPointer (1) : left;
 
+    const auto viewStartSample = std::clamp (static_cast<int> (std::floor (viewStartNorm * numSamples)), 0, numSamples - 1);
+    const auto viewEndSample = std::clamp (static_cast<int> (std::ceil (viewEndNorm * numSamples)), viewStartSample + 1, numSamples);
+    const auto visibleSamples = viewEndSample - viewStartSample;
+
     for (int x = 0; x < widthPx; ++x)
     {
-        const auto start = static_cast<int> ((static_cast<double> (x) / widthPx) * numSamples);
-        const auto end = std::min (numSamples,
+        const auto start = viewStartSample + static_cast<int> ((static_cast<double> (x) / widthPx) * visibleSamples);
+        const auto end = std::min (viewEndSample,
                                    std::max (start + 1,
-                                             static_cast<int> ((static_cast<double> (x + 1) / widthPx) * numSamples)));
+                                             viewStartSample + static_cast<int> ((static_cast<double> (x + 1) / widthPx) * visibleSamples)));
 
-        float minL = left[start];
-        float maxL = left[start];
-        float minR = right[start];
-        float maxR = right[start];
+        const auto clampedStart = std::clamp (start, 0, numSamples - 1);
+        float minL = left[clampedStart];
+        float maxL = left[clampedStart];
+        float minR = right[clampedStart];
+        float maxR = right[clampedStart];
 
-        for (int i = start + 1; i < end; ++i)
+        for (int i = clampedStart + 1; i < end; ++i)
         {
             minL = std::min (minL, left[i]);
             maxL = std::max (maxL, left[i]);
@@ -185,11 +248,14 @@ void WaveformDisplay::drawMarker (juce::Graphics& g,
                                   juce::Colour colour,
                                   bool alignLeft) const
 {
+    if (x < waveArea.getX() - 2.0f || x > waveArea.getRight() + 2.0f)
+        return;
+
     g.setColour (colour);
     g.drawVerticalLine (static_cast<int> (std::round (x)), waveArea.getY(), waveArea.getBottom());
 
-    constexpr float pillW = 38.0f;
-    constexpr float pillH = 18.0f;
+    constexpr float pillW = 34.0f;
+    constexpr float pillH = 16.0f;
     auto pillX = alignLeft ? x - 2.0f : x - pillW + 2.0f;
     pillX = std::clamp (pillX, 2.0f, static_cast<float> (getWidth()) - pillW - 2.0f);
 
@@ -198,7 +264,7 @@ void WaveformDisplay::drawMarker (juce::Graphics& g,
     g.fillRoundedRectangle (pill, 4.0f);
 
     g.setColour (juce::Colour (0xff0e1116));
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
     g.drawText (label, pill, juce::Justification::centred, false);
 }
 
@@ -207,17 +273,17 @@ void WaveformDisplay::paint (juce::Graphics& g)
     const auto bounds = getLocalBounds().toFloat();
 
     g.setColour (juce::Colour (0xff12161d));
-    g.fillRoundedRectangle (bounds, 10.0f);
+    g.fillRoundedRectangle (bounds, 9.0f);
 
-    g.setColour (juce::Colour (0xff2b3342));
-    g.drawRoundedRectangle (bounds.reduced (0.75f), 10.0f, 1.5f);
+    g.setColour (juce::Colour (0xff263042));
+    g.drawRoundedRectangle (bounds.reduced (0.75f), 9.0f, 1.2f);
 
     const auto waveArea = getWaveformArea();
 
     if (audioData.getNumSamples() <= 0)
     {
         g.setColour (juce::Colour (0xff8a99ad));
-        g.setFont (juce::FontOptions (15.0f, juce::Font::plain));
+        g.setFont (juce::FontOptions (13.0f, juce::Font::plain));
         g.drawText ("Play audio in FL Studio, then click CAPTURE to freeze the last 15 seconds",
                     waveArea, juce::Justification::centred, true);
         return;
@@ -226,26 +292,28 @@ void WaveformDisplay::paint (juce::Graphics& g)
     if (cachedWidth != static_cast<int> (std::ceil (waveArea.getWidth())))
         const_cast<WaveformDisplay*> (this)->rebuildPeaks();
 
-    const auto laneGap = 8.0f;
+    const auto laneGap = 6.0f;
     const auto laneHeight = (waveArea.getHeight() - laneGap) * 0.5f;
     const auto laneL = waveArea.withHeight (laneHeight);
     const auto laneR = waveArea.withTrimmedTop (laneHeight + laneGap);
 
     g.setColour (juce::Colour (0xff171c25));
-    g.fillRoundedRectangle (laneL, 6.0f);
-    g.fillRoundedRectangle (laneR, 6.0f);
+    g.fillRoundedRectangle (laneL, 5.0f);
+    g.fillRoundedRectangle (laneR, 5.0f);
 
     drawChannelWaveform (g, laneL, minPeaksL, maxPeaksL, juce::Colour (0xff67c7f9));
     drawChannelWaveform (g, laneR, minPeaksR, maxPeaksR, juce::Colour (0xff58b4e8));
 
     g.setColour (juce::Colour (0x88b0bfd1));
-    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-    g.drawText ("L", laneL.reduced (6.0f, 4.0f), juce::Justification::topLeft, false);
-    g.drawText ("R", laneR.reduced (6.0f, 4.0f), juce::Justification::topLeft, false);
+    g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+    g.drawText ("L", laneL.reduced (5.0f, 3.0f), juce::Justification::topLeft, false);
+    g.drawText ("R", laneR.reduced (5.0f, 3.0f), juce::Justification::topLeft, false);
 
-    // Selection highlight and dimmed outside regions
-    const auto inX = normToX (inMarker);
-    const auto outX = normToX (outMarker);
+    // Clip selection shading & markers inside waveArea
+    const auto rawInX = normToX (inMarker);
+    const auto rawOutX = normToX (outMarker);
+    const auto inX = std::clamp (rawInX, waveArea.getX(), waveArea.getRight());
+    const auto outX = std::clamp (rawOutX, waveArea.getX(), waveArea.getRight());
 
     g.setColour (juce::Colour (0xaa0b0e13));
     if (inX > waveArea.getX())
@@ -253,11 +321,32 @@ void WaveformDisplay::paint (juce::Graphics& g)
     if (outX < waveArea.getRight())
         g.fillRect (outX, waveArea.getY(), waveArea.getRight() - outX, waveArea.getHeight());
 
-    g.setColour (juce::Colour (0x1857d3b4));
-    g.fillRect (inX, waveArea.getY(), std::max (0.0f, outX - inX), waveArea.getHeight());
+    if (outX > inX)
+    {
+        g.setColour (juce::Colour (0x1c34d399));
+        g.fillRect (inX, waveArea.getY(), outX - inX, waveArea.getHeight());
+    }
 
-    drawMarker (g, waveArea, inX, "IN", juce::Colour (0xff4ce0b3), true);
-    drawMarker (g, waveArea, outX, "OUT", juce::Colour (0xfff6a95b), false);
+    drawMarker (g, waveArea, rawInX, "IN", juce::Colour (0xff34d399), true);
+    drawMarker (g, waveArea, rawOutX, "OUT", juce::Colour (0xfff59e0b), false);
+
+    // Subtle zoom indicator & viewport scrollbar when zoomed in
+    if (getZoomFactor() > 1.05)
+    {
+        g.setColour (juce::Colour (0x99cbd5e1));
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (juce::String (getZoomFactor(), 1) + "x",
+                    bounds.withHeight (20.0f).reduced (10.0f, 2.0f),
+                    juce::Justification::centredRight, false);
+
+        const auto barY = bounds.getBottom() - 5.0f;
+        const auto barX = waveArea.getX() + static_cast<float> (viewStartNorm) * waveArea.getWidth();
+        const auto barW = std::max (14.0f, static_cast<float> (viewEndNorm - viewStartNorm) * waveArea.getWidth());
+        g.setColour (juce::Colour (0x6664748b));
+        g.fillRoundedRectangle (waveArea.getX(), barY, waveArea.getWidth(), 3.0f, 1.5f);
+        g.setColour (juce::Colour (0xcc60a5fa));
+        g.fillRoundedRectangle (barX, barY, barW, 3.0f, 1.5f);
+    }
 }
 
 void WaveformDisplay::resized()
@@ -268,22 +357,52 @@ void WaveformDisplay::resized()
 void WaveformDisplay::mouseMove (const juce::MouseEvent& event)
 {
     const auto target = hitTestMarker (event.position);
-    setMouseCursor (target == DragTarget::None
-                        ? juce::MouseCursor::NormalCursor
-                        : juce::MouseCursor::LeftRightResizeCursor);
+    if (target != DragTarget::None)
+        setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    else if (getZoomFactor() > 1.05)
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    else
+        setMouseCursor (juce::MouseCursor::NormalCursor);
 }
 
 void WaveformDisplay::mouseDown (const juce::MouseEvent& event)
 {
     activeDrag = hitTestMarker (event.position);
     if (activeDrag != DragTarget::None)
+    {
         setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    }
+    else if (getZoomFactor() > 1.05 && audioData.getNumSamples() > 0)
+    {
+        activeDrag = DragTarget::PanView;
+        panStartMouseNorm = xToNorm (event.position.x);
+        panStartViewStart = viewStartNorm;
+        setMouseCursor (juce::MouseCursor::DraggingHandCursor);
+    }
 }
 
 void WaveformDisplay::mouseDrag (const juce::MouseEvent& event)
 {
     if (activeDrag == DragTarget::None)
         return;
+
+    if (activeDrag == DragTarget::PanView)
+    {
+        const auto area = getWaveformArea();
+        if (area.getWidth() <= 0.0f)
+            return;
+
+        const auto span = viewEndNorm - viewStartNorm;
+        const auto deltaPx = event.position.x - event.mouseDownPosition.x;
+        const auto deltaNorm = -(static_cast<double> (deltaPx) / static_cast<double> (area.getWidth())) * span;
+
+        viewStartNorm = panStartViewStart + deltaNorm;
+        viewEndNorm = viewStartNorm + span;
+        clampViewport();
+        rebuildPeaks();
+        repaint();
+        return;
+    }
 
     const auto norm = xToNorm (event.position.x);
     const auto minGap = getMinMarkerGap();
@@ -303,5 +422,17 @@ void WaveformDisplay::mouseUp (const juce::MouseEvent& event)
 {
     juce::ignoreUnused (event);
     activeDrag = DragTarget::None;
-    setMouseCursor (juce::MouseCursor::NormalCursor);
+    setMouseCursor (getZoomFactor() > 1.05
+                        ? juce::MouseCursor::DraggingHandCursor
+                        : juce::MouseCursor::NormalCursor);
+}
+
+void WaveformDisplay::mouseWheelMove (const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel)
+{
+    if (audioData.getNumSamples() <= 0 || std::abs (wheel.deltaY) < 0.001f)
+        return;
+
+    const auto anchor = xToNorm (event.position.x);
+    const auto factor = wheel.deltaY > 0.0f ? 0.78 : 1.28;
+    applyZoomAround (anchor, factor);
 }

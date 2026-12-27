@@ -38,6 +38,23 @@ double FXProcessor::getBeatsForDivision (int index) noexcept
     }
 }
 
+juce::StringArray FXProcessor::getSweepLengthNames()
+{
+    return { "1/4", "1/2", "1 Bar", "2 Bars" };
+}
+
+double FXProcessor::getBeatsForSweepLength (int index) noexcept
+{
+    switch (index)
+    {
+        case 0: return 1.0;  // 1/4 (1 beat)
+        case 1: return 2.0;  // 1/2 (2 beats)
+        case 2: return 4.0;  // 1 Bar
+        case 3: return 8.0;  // 2 Bars
+        default: return 4.0;
+    }
+}
+
 void FXProcessor::prepare (double sampleRate, int maxBlockSize)
 {
     currentSampleRate = sampleRate > 0.0 ? sampleRate : 44100.0;
@@ -168,95 +185,27 @@ void FXProcessor::applyEdgeFade (juce::AudioBuffer<float>& buffer,
     }
 }
 
-void FXProcessor::applyPitchShift (juce::AudioBuffer<float>& buffer, double sampleRate, int semitones)
+void FXProcessor::normalizePeak (juce::AudioBuffer<float>& buffer, float targetPeak, float maxGain) noexcept
 {
-    if (semitones == 0)
-        return;
-
     const auto numSamples = buffer.getNumSamples();
-    if (numSamples <= 32)
+    const auto numChannels = buffer.getNumChannels();
+    if (numSamples <= 0 || numChannels <= 0)
         return;
 
-    const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-    const auto ratio = std::pow (2.0, static_cast<double> (std::clamp (semitones, -12, 12)) / 12.0);
-    const auto grainSize = std::clamp (static_cast<int> (std::llround (safeRate * 0.045)), 256, std::max (256, numSamples));
-    const auto halfGrain = grainSize / 2;
+    float peak = 0.0f;
+    for (int ch = 0; ch < numChannels; ++ch)
+        peak = std::max (peak, buffer.getMagnitude (ch, 0, numSamples));
 
-    juce::AudioBuffer<float> output (2, numSamples);
-    output.clear();
+    if (peak < 1e-5f)
+        return;
 
-    constexpr double twoPi = 6.28318530717958647692;
-    double readPos0 = 0.0;
-    double readPos1 = 0.0;
-
-    for (int i = 0; i < numSamples; ++i)
+    const auto gain = std::min (maxGain, targetPeak / peak);
+    for (int ch = 0; ch < numChannels; ++ch)
     {
-        const auto phase0 = static_cast<double> (i % grainSize) / static_cast<double> (grainSize);
-        const auto phase1 = static_cast<double> ((i + halfGrain) % grainSize) / static_cast<double> (grainSize);
-
-        // Dual Hann windows sum to ~1.0 at 50% overlap.
-        const auto win0 = static_cast<float> (0.5 * (1.0 - std::cos (twoPi * phase0)));
-        const auto win1 = static_cast<float> (0.5 * (1.0 - std::cos (twoPi * phase1)));
-
-        if ((i % grainSize) == 0)
-            readPos0 = static_cast<double> (i);
-        if (((i + halfGrain) % grainSize) == 0)
-            readPos1 = static_cast<double> (i);
-
-        for (int ch = 0; ch < 2; ++ch)
-        {
-            const auto* src = buffer.getReadPointer (ch);
-            const auto s0 = readLinearSample (src, numSamples, readPos0);
-            const auto s1 = readLinearSample (src, numSamples, readPos1);
-            output.setSample (ch, i, softClipSafety (s0 * win0 + s1 * win1));
-        }
-
-        readPos0 += ratio;
-        readPos1 += ratio;
+        auto* data = buffer.getWritePointer (ch);
+        for (int i = 0; i < numSamples; ++i)
+            data[i] = softClipSafety (data[i] * gain);
     }
-
-    buffer = std::move (output);
-}
-
-void FXProcessor::applyDoubler (juce::AudioBuffer<float>& buffer, double sampleRate, float mix)
-{
-    const auto clampedMix = std::clamp (mix, 0.0f, 1.0f);
-    if (clampedMix <= 0.001f)
-        return;
-
-    const auto numSamples = buffer.getNumSamples();
-    if (numSamples <= 1)
-        return;
-
-    const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
-    const auto* srcL = buffer.getReadPointer (0);
-    const auto* srcR = buffer.getReadPointer (1);
-
-    juce::AudioBuffer<float> output (2, numSamples);
-    auto* dstL = output.getWritePointer (0);
-    auto* dstR = output.getWritePointer (1);
-
-    constexpr double twoPi = 6.28318530717958647692;
-    const auto dryGain = 1.0f - 0.35f * clampedMix;
-    const auto wetGain = 0.65f * clampedMix;
-
-    for (int i = 0; i < numSamples; ++i)
-    {
-        const auto t = static_cast<double> (i) / safeRate;
-        const auto delayMsL = 12.0 + 1.8 * std::sin (twoPi * 0.70 * t);
-        const auto delayMsR = 19.0 + 2.1 * std::sin (twoPi * 0.85 * t + 1.9);
-
-        const auto posL = static_cast<double> (i) - (delayMsL * 0.001 * safeRate);
-        const auto posR = static_cast<double> (i) - (delayMsR * 0.001 * safeRate);
-
-        const auto wideL = readLinearSample (srcR, numSamples, posL);
-        const auto wideR = readLinearSample (srcL, numSamples, posR);
-
-        dstL[i] = softClipSafety (srcL[i] * dryGain + wideL * wetGain);
-        dstR[i] = softClipSafety (srcR[i] * dryGain + wideR * wetGain);
-    }
-
-    buffer = std::move (output);
 }
 
 void FXProcessor::applyTapeStop (juce::AudioBuffer<float>& buffer, double sampleRate, float curve)
@@ -347,7 +296,7 @@ void FXProcessor::processChunk (float* left, float* right, int numSamples, const
     {
         juce::dsp::Reverb::Parameters revParams;
         revParams.roomSize = std::clamp (params.reverbSize, 0.0f, 1.0f);
-        revParams.damping = std::clamp (params.reverbDamping, 0.0f, 1.0f);
+        revParams.damping = 0.42f; // clean, musical vocal damping
         revParams.wetLevel = 1.0f;
         revParams.dryLevel = 0.0f;
         revParams.width = 1.0f;
@@ -593,33 +542,81 @@ juce::AudioBuffer<float> FXProcessor::renderOffline (const juce::AudioBuffer<flo
     if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
         return {};
 
-    if (params.pitchSemitones != 0)
-        applyPitchShift (work, safeRate, params.pitchSemitones);
-
-    if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
-        return {};
-
-    if (params.doublerMix > 0.001f)
-        applyDoubler (work, safeRate, params.doublerMix);
-
-    if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
-        return {};
-
     auto effectiveParams = params;
     const bool isStutter  = (params.modeIndex == 1);
     const bool isSweep    = (params.modeIndex == 2);
     const bool isTapeStop = (params.modeIndex == 3);
 
+    // ---- BPM-locked, auto-normalized Pre-Vocal Sweep ----
+    if (isSweep)
+    {
+        const auto bpm = std::clamp (params.hostBpm, 20.0, 300.0);
+        const auto targetBeats = getBeatsForSweepLength (params.sweepLengthIndex);
+        const auto targetSamples = std::max (512, static_cast<int> (std::llround ((60.0 / bpm) * targetBeats * safeRate)));
+
+        reverseBuffer (work);
+
+        const auto extraPad = static_cast<int> (std::ceil (safeRate * 1.0));
+        const auto renderLen = targetSamples + work.getNumSamples() + extraPad;
+
+        juce::AudioBuffer<float> sweepBuf (2, renderLen);
+        sweepBuf.clear();
+        sweepBuf.copyFrom (0, 0, work, 0, 0, work.getNumSamples());
+        sweepBuf.copyFrom (1, 0, work, 1, 0, work.getNumSamples());
+
+        effectiveParams.wetOnly = true;
+        effectiveParams.reverbEnabled = true;
+        effectiveParams.reverbMix = 1.0f;
+
+        FXProcessor localFX;
+        constexpr int kChunkSize = 512;
+        localFX.prepare (safeRate, kChunkSize);
+
+        int offset = 0;
+        while (offset < renderLen)
+        {
+            if (shouldCancel != nullptr && shouldCancel->load (std::memory_order_acquire))
+                return {};
+
+            const auto chunk = std::min (kChunkSize, renderLen - offset);
+            juce::AudioBuffer<float> view (sweepBuf.getArrayOfWritePointers(), 2, offset, chunk);
+            localFX.process (view, effectiveParams);
+            offset += chunk;
+        }
+
+        reverseBuffer (sweepBuf);
+
+        // Slice EXACTLY targetSamples aligned to the peak at the end so it snaps cleanly to FL Studio's grid.
+        const auto sliceStart = std::max (0, sweepBuf.getNumSamples() - targetSamples);
+        juce::AudioBuffer<float> exactSweep (2, targetSamples);
+        exactSweep.clear();
+        const auto avail = std::min (targetSamples, sweepBuf.getNumSamples() - sliceStart);
+        exactSweep.copyFrom (0, targetSamples - avail, sweepBuf, 0, sliceStart, avail);
+        exactSweep.copyFrom (1, targetSamples - avail, sweepBuf, 1, sliceStart, avail);
+
+        // Exponential swell envelope from silence into the peak.
+        const auto exponent = 1.0 + static_cast<double> (std::clamp (params.sweepCurve, 0.0f, 1.0f)) * 3.0;
+        const auto denom = static_cast<double> (std::max (1, targetSamples - 1));
+        for (int i = 0; i < targetSamples; ++i)
+        {
+            const auto t = static_cast<double> (i) / denom;
+            const auto env = static_cast<float> (std::pow (t, exponent));
+            exactSweep.setSample (0, i, exactSweep.getSample (0, i) * env);
+            exactSweep.setSample (1, i, exactSweep.getSample (1, i) * env);
+        }
+
+        // Smooth 20 ms blend fade-out right at the peak so it glues seamlessly into the dry vocal onset.
+        applyEdgeFade (exactSweep, safeRate, 5.0, 20.0);
+
+        // Auto-normalize peak to -3 dBFS (0.7079f) with safe headroom cap.
+        normalizePeak (exactSweep, 0.7079f, 16.0f);
+        return exactSweep;
+    }
+
     if (isStutter)
     {
         work = buildStutterBuffer (work, safeRate, effectiveParams);
         effectiveParams.wetOnly = false;
-    }
-    else if (isSweep)
-    {
-        reverseBuffer (work);
-        if (! effectiveParams.echoEnabled && ! effectiveParams.reverbEnabled)
-            effectiveParams.reverbEnabled = true;
     }
     else if (isTapeStop)
     {
@@ -642,7 +639,6 @@ juce::AudioBuffer<float> FXProcessor::renderOffline (const juce::AudioBuffer<flo
     renderBuf.copyFrom (0, 0, work, 0, 0, work.getNumSamples());
     renderBuf.copyFrom (1, 0, work, 1, 0, work.getNumSamples());
 
-    // Dedicated local FX instance (never shared with real-time audio thread).
     FXProcessor localFX;
     constexpr int kChunkSize = 512;
     localFX.prepare (safeRate, kChunkSize);
@@ -660,16 +656,6 @@ juce::AudioBuffer<float> FXProcessor::renderOffline (const juce::AudioBuffer<flo
         offset += chunk;
     }
 
-    if (isSweep)
-    {
-        reverseBuffer (renderBuf);
-        autoTrimSilence (renderBuf, safeRate, true, false, 0.001f);
-        applyEdgeFade (renderBuf, safeRate, 5.0, 3.0);
-    }
-    else
-    {
-        autoTrimSilence (renderBuf, safeRate, false, true, 0.001f);
-    }
-
+    autoTrimSilence (renderBuf, safeRate, false, true, 0.001f);
     return renderBuf;
 }
