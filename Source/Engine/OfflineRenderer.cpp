@@ -103,26 +103,23 @@ bool OfflineRenderer::writeWav32Float (const juce::File& targetFile,
     if (tmpFile.existsAsFile())
         tmpFile.deleteFile();
 
-    std::unique_ptr<juce::FileOutputStream> outStream (tmpFile.createOutputStream());
-    if (outStream == nullptr || ! outStream->openedOk())
+    std::unique_ptr<juce::FileOutputStream> fileStream (tmpFile.createOutputStream());
+    if (fileStream == nullptr || ! fileStream->openedOk())
         return false;
 
     juce::WavAudioFormat wavFormat;
     const auto safeRate = sampleRate > 0.0 ? sampleRate : 44100.0;
 
-    std::unique_ptr<juce::AudioFormatWriter> writer (
-        wavFormat.createWriterFor (outStream.get(),
-                                   safeRate,
-                                   static_cast<unsigned int> (audio.getNumChannels()),
-                                   32, // 32-bit float WAV
-                                   {},
-                                   0));
+    std::unique_ptr<juce::OutputStream> baseStream (std::move (fileStream));
+    const auto options = juce::AudioFormatWriterOptions{}
+                             .withSampleRate (safeRate)
+                             .withNumChannels (audio.getNumChannels())
+                             .withBitsPerSample (32)
+                             .withSampleFormat (juce::AudioFormatWriterOptions::SampleFormat::floatingPoint);
 
+    auto writer = wavFormat.createWriterFor (baseStream, options);
     if (writer == nullptr)
         return false;
-
-    // Writer now owns outStream.
-    outStream.release();
 
     const bool writeOk = writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples());
     writer.reset(); // flush & close file stream completely before moving

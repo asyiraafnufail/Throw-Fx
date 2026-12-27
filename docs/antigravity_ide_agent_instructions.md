@@ -81,7 +81,7 @@ Kerjakan satu milestone pada satu waktu. Pastikan setiap milestone **compile tan
 * Tambahkan saklar `Wet Only` (default `true`).
 * Tambahkan fitur `Play Preview` dengan opsi `Mute Pass-through`.
 
-### **Milestone 4: Mode Throw/Stutter/Sweep + Reverse + Offline Pre-Render + Drag-and-Drop**
+### **Milestone 4: Mode Throw/Stutter/Sweep + Reverse + Offline Pre-Render + Drag-and-Drop (SELESAI ✅)**
 * Perbarui `FXProcessor` & APVTS:
   * **3 Mode Processing:** `Throw` (post-vocal), `Stutter` (repetisi ritmis BPM-sync ala StutterVox dengan kontrol `Rate`, `Repeats` `2–16`, dan `Fade In` `0–100%`), serta `Vocal Sweep` (*pre-vocal reverse reverb riser* ala BackVerb: reverse → FX + tail → reverse balik).
   * **Toggle `Reverse`** (membalik potongan audio).
@@ -93,11 +93,11 @@ Kerjakan satu milestone pada satu waktu. Pastikan setiap milestone **compile tan
 * Tampilkan indikator status `Rendering...` / `Ready`.
 * Sambungkan tombol `Drag to Timeline` ke `performExternalDragDropOfFiles()` pada **Message Thread**.
 
-### **Milestone 5: State Persistence & Uji FL Studio**
+### **Milestone 5: State Persistence & Uji FL Studio (SELESAI ✅)**
 * Simpan parameter FX, mode, toggle `Reverse`, saklar ON/OFF efek, & posisi marker melalui `getStateInformation()` / `setStateInformation()`.
 * Uji fitur **Smart Disable** di FL Studio 2026 Windows (pastikan Play Preview tetap bekerja saat timeline berhenti).
 * Pastikan tidak ada memory leak dan file `.wav` hasil drag tidak hilang/tertimpa.
 
-## 4. Instruksi Selanjutnya
+## 4. Status Proyek
 
-**Milestone 1, Milestone 2, dan Milestone 3 sudah selesai** dan ter-build bersih di Windows 10 (MSVC `Visual Studio 18 2026`). Langkah berikutnya adalah mengerjakan **Milestone 4**: perluasan `FXProcessor`/APVTS (mode `Throw`/`Stutter`/`Vocal Sweep`, `Reverse`, Echo/Reverb/Filter ON/OFF, variasi beat lengkap), `OfflineRenderer` di *background thread*, sinkronisasi `Play Preview` dengan hasil render, serta tombol **`Drag to Timeline`**.
+**Milestone 1–5 (MVP v1) sudah selesai** dan ter-build bersih di Windows 10 (MSVC `Visual Studio 18 2026`, JUCE 8 `8.0.18-security`), termasuk UI compact `760×450` (dinamis menampilkan Stutter Bar saat `Mode == Stutter`), zero-warning `AudioFormatWriterOptions`, serta state persistence ringan. Pengembangan selanjutnya mengikuti daftar **Roadmap v2** di PRD.

@@ -126,6 +126,7 @@ private:
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
     juce::Rectangle<float> filterCardBounds;
+    bool showingStutterBar = false;
 
     // APVTS attachments
     std::unique_ptr<ComboBoxAttachment> modeAtt;

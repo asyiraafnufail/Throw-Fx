@@ -411,12 +411,29 @@ juce::AudioProcessorEditor* ThrowFXAudioProcessor::createEditor()
 
 void ThrowFXAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    juce::ignoreUnused (destData);
+    auto state = apvts.copyState();
+    state.setProperty ("inMarkerNorm", inMarkerNorm, nullptr);
+    state.setProperty ("outMarkerNorm", outMarkerNorm, nullptr);
+    state.setProperty ("mutePassThrough", mutePassThrough.load (std::memory_order_acquire), nullptr);
+
+    if (auto xml = state.createXml())
+        copyXmlToBinary (*xml, destData);
 }
 
 void ThrowFXAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    juce::ignoreUnused (data, sizeInBytes);
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return;
+
+    const auto tree = juce::ValueTree::fromXml (*xml);
+    const auto savedIn = static_cast<double> (tree.getProperty ("inMarkerNorm", 0.10));
+    const auto savedOut = static_cast<double> (tree.getProperty ("outMarkerNorm", 0.90));
+    const auto savedMute = static_cast<bool> (tree.getProperty ("mutePassThrough", false));
+
+    setMarkerRange (savedIn, savedOut);
+    setMutePassThrough (savedMute);
+    apvts.replaceState (tree);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

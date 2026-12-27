@@ -56,11 +56,11 @@ Memungkinkan produser musik, DJ, dan editor mashup di FL Studio untuk menangkap 
 - [x] Toggle `Wet Only` (default aktif) / `Dry + Wet`. *(Milestone 3)*
 - [x] Stereo Ping-Pong Delay/Echo (BPM-sync) + Reverb dasar + Low-Cut/High-Cut Filter. *(Milestone 3)*
 - [x] Tombol **Play Preview** dengan opsi **Mute Pass-through**. *(Milestone 3)*
-- [ ] **Mode Processing `Throw` / `Stutter` (`Rate`, `Repeats`, `Fade In`) / `Vocal Sweep`** (pre-vocal reverse reverb riser). *(Milestone 4)*
-- [ ] **Saklar ON/OFF per efek** (`Echo`, `Reverb`, `Filter`) + **toggle `Reverse`** + **variasi beat lengkap** (`1/32` s.d. `1 Bar`). *(Milestone 4)*
-- [ ] Background Pre-Render ke 32-bit Float Stereo WAV di `%USERPROFILE%\Documents\ThrowFX_Bounces\` + preview identik hasil render. *(Milestone 4)*
-- [ ] Tombol **Drag to Timeline** (Windows external drag-and-drop ke Playlist FL Studio). *(Milestone 4)*
-- [ ] State persistence (`getStateInformation` / `setStateInformation`) untuk parameter FX, mode, & posisi marker (tanpa menyimpan raw audio buffer besar di `.flp`). *(Milestone 5)*
+- [x] **Mode Processing `Throw` / `Stutter` (`Rate`, `Repeats`, `Fade In`) / `Vocal Sweep`** (pre-vocal reverse reverb riser). *(Milestone 4)*
+- [x] **Saklar ON/OFF per efek** (`Echo`, `Reverb`, `Filter`) + **toggle `Reverse`** + **variasi beat lengkap** (`1/32` s.d. `1 Bar`). *(Milestone 4)*
+- [x] Background Pre-Render ke 32-bit Float Stereo WAV di `%USERPROFILE%\Documents\ThrowFX_Bounces\` + preview identik hasil render. *(Milestone 4)*
+- [x] Tombol **Drag to Timeline** (Windows external drag-and-drop ke Playlist FL Studio). *(Milestone 4)*
+- [x] State persistence (`getStateInformation` / `setStateInformation`) untuk parameter FX, mode, & posisi marker (tanpa menyimpan raw audio buffer besar di `.flp`). *(Milestone 5)*
 
 ### **Roadmap v2 (Penyempurnaan & Cross-Platform)**
 - [ ] *Zoom/Scroll* waveform & *Grid Snap* mengikuti BPM host.
