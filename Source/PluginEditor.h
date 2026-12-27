@@ -1,7 +1,6 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <array>
 #include <memory>
 
 #include "PluginProcessor.h"
@@ -64,11 +63,10 @@ private:
     void handleCaptureClicked();
     void handlePreviewClicked();
     void handleRawPreviewClicked();
-    void handleModeTabClicked (int modeIndex);
     void handlePresetSelected();
     void updateSelectionInfoLabel();
     void updateRenderStatusUI();
-    void updateModeControlStates();
+    void updateModuleStates();
     void configureRotarySlider (juce::Slider& slider, juce::Colour accent);
     void configureCaptionLabel (juce::Label& label, const juce::String& text);
     void configurePillToggle (juce::ToggleButton& button, juce::Colour accent);
@@ -87,52 +85,29 @@ private:
     juce::Rectangle<float> ledBounds;
     float smoothedPeak = 0.0f;
 
-    // Row 2: Mode Tabs + Zoom + All FX
-    std::array<juce::TextButton, 4> modeTabs;
+    // Row 3: Action bar
+    juce::Label selectionLabel;
     juce::TextButton zoomOutButton { "-" };
     juce::TextButton zoomResetButton { "1:1" };
     juce::TextButton zoomInButton { "+" };
-    juce::ToggleButton allFxToggle { "All FX" };
-
-    // Row 4: Action bar
-    juce::Label selectionLabel;
     juce::TextButton rawPreviewButton { "Raw" };
     juce::TextButton previewButton { "Play FX" };
     juce::ToggleButton mutePassThroughToggle { "Mute" };
     juce::ToggleButton wetOnlyToggle { "Wet Only" };
-    juce::ToggleButton reverseToggle { "Reverse" };
     juce::Label renderStatusLabel;
     DragToTimelineButton dragButton;
 
-    // Mode-specific controls
-    juce::Label sweepLengthLabel;
-    juce::ComboBox sweepLengthBox;
-    juce::Label sweepCurveLabel;
-    juce::Slider sweepCurveSlider;
-
-    juce::Label stutterRateLabel;
-    juce::ComboBox stutterRateBox;
-    juce::Label stutterRepeatsLabel;
-    juce::Slider stutterRepeatsSlider;
-    juce::Label stutterFadeInLabel;
-    juce::Slider stutterFadeInSlider;
-
-    juce::Label tapeCurveLabel;
-    juce::Slider tapeCurveSlider;
-
-    // Echo card
+    // Row 4: 3 focused FX cards (Echo, Reverb, Filter)
     juce::ToggleButton echoEnabledToggle { "ON" };
     juce::ComboBox delayTimeBox;
     juce::ToggleButton pingPongToggle { "Ping-Pong" };
     juce::Slider delayFeedbackSlider;
     juce::Slider delayMixSlider;
 
-    // Reverb card
     juce::ToggleButton reverbEnabledToggle { "ON" };
     juce::Slider reverbSizeSlider;
     juce::Slider reverbMixSlider;
 
-    // Filter card
     juce::ToggleButton filterEnabledToggle { "ON" };
     juce::Slider lowCutSlider;
     juce::Slider highCutSlider;
@@ -145,21 +120,11 @@ private:
     juce::Label lowCutLabel;
     juce::Label highCutLabel;
 
-    // Cached card bounds
-    juce::Rectangle<float> singleCardBounds;
-    juce::String singleCardTitle;
-    juce::Rectangle<float> modeStripBounds;
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
     juce::Rectangle<float> filterCardBounds;
-    int lastDisplayedMode = -1;
-    bool lastAllFxState = false;
 
     // APVTS attachments
-    std::unique_ptr<ButtonAttachment>   reverseAtt;
-    std::unique_ptr<ComboBoxAttachment> sweepLengthAtt;
-    std::unique_ptr<SliderAttachment>   sweepCurveAtt;
-    std::unique_ptr<SliderAttachment>   tapeCurveAtt;
     std::unique_ptr<ButtonAttachment>   echoEnabledAtt;
     std::unique_ptr<ComboBoxAttachment> delayTimeAtt;
     std::unique_ptr<ButtonAttachment>   pingPongAtt;
@@ -171,9 +136,6 @@ private:
     std::unique_ptr<ButtonAttachment>   filterEnabledAtt;
     std::unique_ptr<SliderAttachment>   lowCutAtt;
     std::unique_ptr<SliderAttachment>   highCutAtt;
-    std::unique_ptr<ComboBoxAttachment> stutterRateAtt;
-    std::unique_ptr<SliderAttachment>   stutterRepeatsAtt;
-    std::unique_ptr<SliderAttachment>   stutterFadeInAtt;
     std::unique_ptr<ButtonAttachment>   wetOnlyAtt;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessorEditor)

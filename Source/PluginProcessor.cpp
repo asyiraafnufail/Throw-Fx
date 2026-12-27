@@ -12,25 +12,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
 
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "mode", 1 }, "Mode",
-        FXProcessor::getModeNames(), 0));
-
-    params.push_back (std::make_unique<juce::AudioParameterBool> (
-        juce::ParameterID { "reverse", 1 }, "Reverse", false));
-
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "sweepLength", 1 }, "Sweep Length",
-        FXProcessor::getSweepLengthNames(), 2)); // default 1 Bar
-
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "sweepCurve", 1 }, "Sweep Curve",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f));
-
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "tapeStopCurve", 1 }, "Tape Stop Curve",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.55f));
-
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "echoEnabled", 1 }, "Echo On", true));
 
@@ -71,18 +52,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout ThrowFXAudioProcessor::creat
         juce::ParameterID { "highCut", 1 }, "High-Cut",
         juce::NormalisableRange<float> (1000.0f, 20000.0f, 1.0f, 0.35f), 8000.0f));
 
-    params.push_back (std::make_unique<juce::AudioParameterChoice> (
-        juce::ParameterID { "stutterRate", 1 }, "Stutter Rate",
-        FXProcessor::getDivisionNames(), 1)); // default 1/16
-
-    params.push_back (std::make_unique<juce::AudioParameterInt> (
-        juce::ParameterID { "stutterRepeats", 1 }, "Stutter Repeats",
-        2, 16, 4));
-
-    params.push_back (std::make_unique<juce::AudioParameterFloat> (
-        juce::ParameterID { "stutterFadeIn", 1 }, "Stutter Fade In",
-        juce::NormalisableRange<float> (0.0f, 1.0f, 0.01f), 0.35f));
-
     params.push_back (std::make_unique<juce::AudioParameterBool> (
         juce::ParameterID { "wetOnly", 1 }, "Wet Only", true));
 
@@ -95,26 +64,18 @@ ThrowFXAudioProcessor::ThrowFXAudioProcessor()
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "PARAMETERS", createParameterLayout())
 {
-    paramMode           = apvts.getRawParameterValue ("mode");
-    paramReverse        = apvts.getRawParameterValue ("reverse");
-    paramSweepLength    = apvts.getRawParameterValue ("sweepLength");
-    paramSweepCurve     = apvts.getRawParameterValue ("sweepCurve");
-    paramTapeStopCurve  = apvts.getRawParameterValue ("tapeStopCurve");
-    paramEchoEnabled    = apvts.getRawParameterValue ("echoEnabled");
-    paramDelayTime      = apvts.getRawParameterValue ("delayTime");
-    paramDelayFeedback  = apvts.getRawParameterValue ("delayFeedback");
-    paramDelayMix       = apvts.getRawParameterValue ("delayMix");
-    paramPingPong       = apvts.getRawParameterValue ("pingPong");
-    paramReverbEnabled  = apvts.getRawParameterValue ("reverbEnabled");
-    paramReverbSize     = apvts.getRawParameterValue ("reverbSize");
-    paramReverbMix      = apvts.getRawParameterValue ("reverbMix");
-    paramFilterEnabled  = apvts.getRawParameterValue ("filterEnabled");
-    paramLowCut         = apvts.getRawParameterValue ("lowCut");
-    paramHighCut        = apvts.getRawParameterValue ("highCut");
-    paramStutterRate    = apvts.getRawParameterValue ("stutterRate");
-    paramStutterRepeats = apvts.getRawParameterValue ("stutterRepeats");
-    paramStutterFadeIn  = apvts.getRawParameterValue ("stutterFadeIn");
-    paramWetOnly        = apvts.getRawParameterValue ("wetOnly");
+    paramEchoEnabled   = apvts.getRawParameterValue ("echoEnabled");
+    paramDelayTime     = apvts.getRawParameterValue ("delayTime");
+    paramDelayFeedback = apvts.getRawParameterValue ("delayFeedback");
+    paramDelayMix      = apvts.getRawParameterValue ("delayMix");
+    paramPingPong      = apvts.getRawParameterValue ("pingPong");
+    paramReverbEnabled = apvts.getRawParameterValue ("reverbEnabled");
+    paramReverbSize    = apvts.getRawParameterValue ("reverbSize");
+    paramReverbMix     = apvts.getRawParameterValue ("reverbMix");
+    paramFilterEnabled = apvts.getRawParameterValue ("filterEnabled");
+    paramLowCut        = apvts.getRawParameterValue ("lowCut");
+    paramHighCut       = apvts.getRawParameterValue ("highCut");
+    paramWetOnly       = apvts.getRawParameterValue ("wetOnly");
 
     startTimerHz (30);
 }
@@ -128,7 +89,7 @@ const juce::String ThrowFXAudioProcessor::getName() const { return JucePlugin_Na
 bool ThrowFXAudioProcessor::acceptsMidi() const { return false; }
 bool ThrowFXAudioProcessor::producesMidi() const { return false; }
 bool ThrowFXAudioProcessor::isMidiEffect() const { return false; }
-double ThrowFXAudioProcessor::getTailLengthSeconds() const { return 4.0; }
+double ThrowFXAudioProcessor::getTailLengthSeconds() const { return 8.0; }
 int ThrowFXAudioProcessor::getNumPrograms() { return 1; }
 int ThrowFXAudioProcessor::getCurrentProgram() { return 0; }
 void ThrowFXAudioProcessor::setCurrentProgram (int index) { juce::ignoreUnused (index); }
@@ -174,11 +135,6 @@ bool ThrowFXAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) 
 FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
 {
     FXParameters p;
-    p.modeIndex          = paramMode != nullptr ? static_cast<int> (std::llround (paramMode->load (std::memory_order_relaxed))) : 0;
-    p.reverseInput       = paramReverse != nullptr ? (paramReverse->load (std::memory_order_relaxed) >= 0.5f) : false;
-    p.sweepLengthIndex   = paramSweepLength != nullptr ? static_cast<int> (std::llround (paramSweepLength->load (std::memory_order_relaxed))) : 2;
-    p.sweepCurve         = paramSweepCurve != nullptr ? paramSweepCurve->load (std::memory_order_relaxed) : 0.55f;
-    p.tapeStopCurve      = paramTapeStopCurve != nullptr ? paramTapeStopCurve->load (std::memory_order_relaxed) : 0.55f;
     p.echoEnabled        = paramEchoEnabled != nullptr ? (paramEchoEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.delayDivisionIndex = paramDelayTime != nullptr ? static_cast<int> (std::llround (paramDelayTime->load (std::memory_order_relaxed))) : 6;
     p.delayFeedback      = paramDelayFeedback != nullptr ? paramDelayFeedback->load (std::memory_order_relaxed) : 0.45f;
@@ -190,9 +146,6 @@ FXParameters ThrowFXAudioProcessor::getCurrentFXParameters() const noexcept
     p.filterEnabled      = paramFilterEnabled != nullptr ? (paramFilterEnabled->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.lowCutHz           = paramLowCut != nullptr ? paramLowCut->load (std::memory_order_relaxed) : 180.0f;
     p.highCutHz          = paramHighCut != nullptr ? paramHighCut->load (std::memory_order_relaxed) : 8000.0f;
-    p.stutterRateIndex   = paramStutterRate != nullptr ? static_cast<int> (std::llround (paramStutterRate->load (std::memory_order_relaxed))) : 1;
-    p.stutterRepeats     = paramStutterRepeats != nullptr ? static_cast<int> (std::llround (paramStutterRepeats->load (std::memory_order_relaxed))) : 4;
-    p.stutterFadeIn      = paramStutterFadeIn != nullptr ? paramStutterFadeIn->load (std::memory_order_relaxed) : 0.35f;
     p.wetOnly            = paramWetOnly != nullptr ? (paramWetOnly->load (std::memory_order_relaxed) >= 0.5f) : true;
     p.hostBpm            = hostBpm.load (std::memory_order_relaxed);
     return p;
@@ -390,10 +343,8 @@ juce::StringArray ThrowFXAudioProcessor::getPresetNames()
 {
     return {
         "Vocal Throw 1/4",
-        "Lush Fade Out",
-        "Pre-Vocal Sweep (1 Bar)",
-        "1/16 Stutter Build",
-        "Vinyl Tape Stop"
+        "Slapback 1/8",
+        "Lush Fade Out"
     };
 }
 
@@ -413,10 +364,8 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
     switch (presetIndex)
     {
         case 0: // Vocal Throw 1/4
-            setParam ("mode", 0.0f);
-            setParam ("reverse", 0.0f);
             setParam ("echoEnabled", 1.0f);
-            setParam ("delayTime", 6.0f);
+            setParam ("delayTime", 6.0f); // 1/4
             setParam ("delayFeedback", 0.45f);
             setParam ("delayMix", 0.65f);
             setParam ("pingPong", 1.0f);
@@ -429,62 +378,34 @@ void ThrowFXAudioProcessor::applyPreset (int presetIndex)
             setParam ("wetOnly", 1.0f);
             break;
 
-        case 1: // Lush Fade Out
-            setParam ("mode", 0.0f);
-            setParam ("reverse", 0.0f);
+        case 1: // Slapback 1/8
             setParam ("echoEnabled", 1.0f);
-            setParam ("delayTime", 5.0f);
-            setParam ("delayFeedback", 0.58f);
+            setParam ("delayTime", 3.0f); // 1/8
+            setParam ("delayFeedback", 0.28f);
+            setParam ("delayMix", 0.60f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.35f);
+            setParam ("reverbMix", 0.20f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 240.0f);
+            setParam ("highCut", 6500.0f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 2: // Lush Fade Out
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 5.0f); // 1/8D
+            setParam ("delayFeedback", 0.60f);
             setParam ("delayMix", 0.60f);
             setParam ("pingPong", 1.0f);
             setParam ("reverbEnabled", 1.0f);
             setParam ("reverbSize", 0.82f);
-            setParam ("reverbMix", 0.60f);
+            setParam ("reverbMix", 0.58f);
             setParam ("filterEnabled", 1.0f);
             setParam ("lowCut", 220.0f);
-            setParam ("highCut", 6000.0f);
+            setParam ("highCut", 5500.0f);
             setParam ("wetOnly", 1.0f);
-            break;
-
-        case 2: // Pre-Vocal Sweep (1 Bar)
-            setParam ("mode", 2.0f);
-            setParam ("reverse", 0.0f);
-            setParam ("sweepLength", 2.0f); // 1 Bar
-            setParam ("sweepCurve", 0.55f);
-            setParam ("echoEnabled", 0.0f);
-            setParam ("reverbEnabled", 1.0f);
-            setParam ("reverbSize", 0.85f);
-            setParam ("reverbMix", 1.0f);
-            setParam ("filterEnabled", 1.0f);
-            setParam ("lowCut", 220.0f);
-            setParam ("highCut", 9000.0f);
-            setParam ("wetOnly", 1.0f);
-            break;
-
-        case 3: // 1/16 Stutter Build
-            setParam ("mode", 1.0f);
-            setParam ("reverse", 0.0f);
-            setParam ("stutterRate", 1.0f);
-            setParam ("stutterRepeats", 6.0f);
-            setParam ("stutterFadeIn", 0.65f);
-            setParam ("echoEnabled", 0.0f);
-            setParam ("reverbEnabled", 1.0f);
-            setParam ("reverbSize", 0.45f);
-            setParam ("reverbMix", 0.20f);
-            setParam ("filterEnabled", 1.0f);
-            setParam ("lowCut", 220.0f);
-            setParam ("highCut", 10000.0f);
-            setParam ("wetOnly", 0.0f);
-            break;
-
-        case 4: // Vinyl Tape Stop
-            setParam ("mode", 3.0f);
-            setParam ("reverse", 0.0f);
-            setParam ("tapeStopCurve", 0.60f);
-            setParam ("echoEnabled", 0.0f);
-            setParam ("reverbEnabled", 0.0f);
-            setParam ("filterEnabled", 0.0f);
-            setParam ("wetOnly", 0.0f);
             break;
 
         default:

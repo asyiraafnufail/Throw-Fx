@@ -7,13 +7,6 @@
 
 struct FXParameters
 {
-    int modeIndex = 0;          // 0: Throw, 1: Stutter, 2: Sweep, 3: Tape Stop
-    bool reverseInput = false;
-
-    int sweepLengthIndex = 2;   // 0: 1/4, 1: 1/2, 2: 1 Bar, 3: 2 Bars
-    float sweepCurve = 0.55f;   // 0..1 exponential swell curve
-    float tapeStopCurve = 0.55f;// 0..1 deceleration curve
-
     bool echoEnabled = true;
     int delayDivisionIndex = 6; // default 1/4 in 12-item division list
     float delayFeedback = 0.45f;
@@ -28,21 +21,12 @@ struct FXParameters
     float lowCutHz = 180.0f;
     float highCutHz = 8000.0f;
 
-    int stutterRateIndex = 1;   // default 1/16
-    int stutterRepeats = 4;     // 2..16
-    float stutterFadeIn = 0.35f;// 0..1
-
     bool wetOnly = true;
     double hostBpm = 120.0;
 
     bool operator== (const FXParameters& other) const noexcept
     {
-        return modeIndex == other.modeIndex
-            && reverseInput == other.reverseInput
-            && sweepLengthIndex == other.sweepLengthIndex
-            && std::abs (sweepCurve - other.sweepCurve) < 1e-4f
-            && std::abs (tapeStopCurve - other.tapeStopCurve) < 1e-4f
-            && echoEnabled == other.echoEnabled
+        return echoEnabled == other.echoEnabled
             && delayDivisionIndex == other.delayDivisionIndex
             && std::abs (delayFeedback - other.delayFeedback) < 1e-4f
             && std::abs (delayMix - other.delayMix) < 1e-4f
@@ -53,9 +37,6 @@ struct FXParameters
             && filterEnabled == other.filterEnabled
             && std::abs (lowCutHz - other.lowCutHz) < 0.1f
             && std::abs (highCutHz - other.highCutHz) < 0.1f
-            && stutterRateIndex == other.stutterRateIndex
-            && stutterRepeats == other.stutterRepeats
-            && std::abs (stutterFadeIn - other.stutterFadeIn) < 1e-4f
             && wetOnly == other.wetOnly
             && std::abs (hostBpm - other.hostBpm) < 0.05;
     }
@@ -67,9 +48,8 @@ struct FXParameters
 };
 
 /**
- * Self-contained stereo FX chain:
- *   Modes (Throw, Stutter, BPM-locked Sweep, Tape Stop) +
- *   BPM-sync Ping-Pong Delay + Tone HPF/LPF + Reverb + Soft-Clip Safety.
+ * Focused stereo Vocal Throw FX chain:
+ *   BPM-sync Ping-Pong Echo + Reverb + Tone HPF/LPF + Soft-Clip Safety.
  *
  * OfflineRenderer creates a local stack instance inside renderOffline() so it
  * never shares DSP state with any real-time thread.
@@ -79,11 +59,8 @@ class FXProcessor final
 public:
     FXProcessor() = default;
 
-    static juce::StringArray getModeNames();
     static juce::StringArray getDivisionNames();
     static double getBeatsForDivision (int index) noexcept;
-    static juce::StringArray getSweepLengthNames();
-    static double getBeatsForSweepLength (int index) noexcept;
 
     void prepare (double sampleRate, int maxBlockSize);
     void reset();
@@ -93,24 +70,16 @@ public:
     static juce::AudioBuffer<float> renderOffline (const juce::AudioBuffer<float>& inputSlice,
                                                    double sampleRate,
                                                    const FXParameters& params,
-                                                   double tailSeconds = 4.0,
+                                                   double minTailSeconds = 3.0,
                                                    std::atomic<bool>* shouldCancel = nullptr);
 
 private:
     static float softClipSafety (float sample) noexcept;
-    static float readLinearSample (const float* data, int numSamples, double pos) noexcept;
-    static void reverseBuffer (juce::AudioBuffer<float>& buffer) noexcept;
-    static void applyEdgeFade (juce::AudioBuffer<float>& buffer, double sampleRate, double fadeInMs, double fadeOutMs) noexcept;
-    static void applyTapeStop (juce::AudioBuffer<float>& buffer, double sampleRate, float curve);
-    static void normalizePeak (juce::AudioBuffer<float>& buffer, float targetPeak = 0.7079f, float maxGain = 16.0f) noexcept;
-    static juce::AudioBuffer<float> buildStutterBuffer (const juce::AudioBuffer<float>& source,
-                                                        double sampleRate,
-                                                        const FXParameters& params);
-    static void autoTrimSilence (juce::AudioBuffer<float>& buffer,
-                                 double sampleRate,
-                                 bool trimLeading,
-                                 bool trimTrailing,
-                                 float threshold = 0.001f);
+    static double computeDynamicTailSeconds (const FXParameters& params, double minTailSeconds) noexcept;
+    static void applyFadeOut (juce::AudioBuffer<float>& buffer, double sampleRate, double fadeOutMs) noexcept;
+    static void autoTrimTrailingSilence (juce::AudioBuffer<float>& buffer,
+                                         double sampleRate,
+                                         float threshold = 0.001f);
 
     void processChunk (float* left, float* right, int numSamples, const FXParameters& params);
 

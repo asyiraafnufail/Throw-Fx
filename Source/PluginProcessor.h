@@ -116,12 +116,7 @@ private:
     std::atomic<bool> previewPrepared { false };
     int previewPlayhead = 0;
 
-    // Cached raw parameter pointers
-    std::atomic<float>* paramMode = nullptr;
-    std::atomic<float>* paramReverse = nullptr;
-    std::atomic<float>* paramSweepLength = nullptr;
-    std::atomic<float>* paramSweepCurve = nullptr;
-    std::atomic<float>* paramTapeStopCurve = nullptr;
+    // Cached raw parameter pointers (pure Throw)
     std::atomic<float>* paramEchoEnabled = nullptr;
     std::atomic<float>* paramDelayTime = nullptr;
     std::atomic<float>* paramDelayFeedback = nullptr;
@@ -133,9 +128,6 @@ private:
     std::atomic<float>* paramFilterEnabled = nullptr;
     std::atomic<float>* paramLowCut = nullptr;
     std::atomic<float>* paramHighCut = nullptr;
-    std::atomic<float>* paramStutterRate = nullptr;
-    std::atomic<float>* paramStutterRepeats = nullptr;
-    std::atomic<float>* paramStutterFadeIn = nullptr;
     std::atomic<float>* paramWetOnly = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessor)
