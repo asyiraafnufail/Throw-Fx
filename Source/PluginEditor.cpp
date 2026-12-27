@@ -1,46 +1,156 @@
 #include "PluginEditor.h"
 
+#include <algorithm>
+
 ThrowFXAudioProcessorEditor::ThrowFXAudioProcessorEditor (ThrowFXAudioProcessor& p)
     : AudioProcessorEditor (&p), audioProcessor (p)
 {
-    juce::ignoreUnused (audioProcessor);
-    setSize (720, 420);
+    captureButton.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2b7fff));
+    captureButton.setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff1d66d6));
+    captureButton.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
+    captureButton.onClick = [this] { handleCaptureClicked(); };
+    addAndMakeVisible (captureButton);
+
+    bufferLabel.setColour (juce::Label::textColourId, juce::Colour (0xffb7c4d6));
+    bufferLabel.setFont (juce::FontOptions (13.0f, juce::Font::plain));
+    bufferLabel.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (bufferLabel);
+
+    selectionLabel.setColour (juce::Label::textColourId, juce::Colour (0xff9cb0c9));
+    selectionLabel.setFont (juce::FontOptions (13.0f, juce::Font::plain));
+    selectionLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (selectionLabel);
+
+    waveformDisplay.onMarkersChanged = [this] (double inNorm, double outNorm)
+    {
+        audioProcessor.setMarkerRange (inNorm, outNorm);
+        updateSelectionInfoLabel();
+    };
+    addAndMakeVisible (waveformDisplay);
+
+    if (audioProcessor.hasCapturedAudio())
+    {
+        waveformDisplay.setAudioData (audioProcessor.getCapturedAudio(),
+                                      audioProcessor.getCapturedSampleRate());
+    }
+    waveformDisplay.setMarkers (audioProcessor.getInMarkerNorm(),
+                                audioProcessor.getOutMarkerNorm(),
+                                false);
+    updateSelectionInfoLabel();
+
+    setSize (820, 460);
     setResizable (true, true);
-    setResizeLimits (560, 340, 1280, 800);
+    setResizeLimits (640, 360, 1400, 900);
+
+    startTimerHz (20);
 }
 
-ThrowFXAudioProcessorEditor::~ThrowFXAudioProcessorEditor() = default;
+ThrowFXAudioProcessorEditor::~ThrowFXAudioProcessorEditor()
+{
+    stopTimer();
+}
+
+void ThrowFXAudioProcessorEditor::handleCaptureClicked()
+{
+    if (audioProcessor.captureLastBuffer())
+    {
+        waveformDisplay.setAudioData (audioProcessor.getCapturedAudio(),
+                                      audioProcessor.getCapturedSampleRate());
+        waveformDisplay.setMarkers (audioProcessor.getInMarkerNorm(),
+                                    audioProcessor.getOutMarkerNorm(),
+                                    false);
+    }
+    updateSelectionInfoLabel();
+}
+
+void ThrowFXAudioProcessorEditor::updateSelectionInfoLabel()
+{
+    const auto totalSec = waveformDisplay.getTotalSeconds();
+    if (totalSec <= 0.0)
+    {
+        selectionLabel.setText ("In: -- | Out: -- | Selection: -- | Micro-Fade: 10 ms",
+                                juce::dontSendNotification);
+        return;
+    }
+
+    const auto inSec = waveformDisplay.getInMarker() * totalSec;
+    const auto outSec = waveformDisplay.getOutMarker() * totalSec;
+    const auto durSec = std::max (0.0, outSec - inSec);
+
+    selectionLabel.setText (
+        "In: " + juce::String (inSec, 2) + "s"
+        + "  |  Out: " + juce::String (outSec, 2) + "s"
+        + "  |  Selection: " + juce::String (durSec, 2) + "s"
+        + "  |  Micro-Fade: 10 ms",
+        juce::dontSendNotification);
+}
+
+void ThrowFXAudioProcessorEditor::timerCallback()
+{
+    const auto peak = audioProcessor.consumeLiveInputPeak();
+    smoothedPeak = std::max (peak, smoothedPeak * 0.78f);
+
+    const auto bufferedSec = audioProcessor.getBufferedSeconds();
+    bufferLabel.setText ("Buffer: " + juce::String (bufferedSec, 1) + "s / 15.0s",
+                         juce::dontSendNotification);
+
+    if (! ledBounds.isEmpty())
+        repaint (ledBounds.expanded (4.0f).toNearestInt());
+}
 
 void ThrowFXAudioProcessorEditor::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
 
-    juce::ColourGradient bg (juce::Colour (0xff15181e), 0.0f, 0.0f,
-                             juce::Colour (0xff0e1014), 0.0f, bounds.getHeight(), false);
+    juce::ColourGradient bg (juce::Colour (0xff151921), 0.0f, 0.0f,
+                             juce::Colour (0xff0d1015), 0.0f, bounds.getHeight(), false);
     g.setGradientFill (bg);
     g.fillAll();
 
-    const auto card = bounds.reduced (24.0f);
-    g.setColour (juce::Colour (0xff1d222b));
-    g.fillRoundedRectangle (card, 12.0f);
-
-    g.setColour (juce::Colour (0xff2e3645));
-    g.drawRoundedRectangle (card, 12.0f, 1.5f);
-
-    const auto content = card.reduced (28.0f);
-    const auto titleArea = content.withHeight (content.getHeight() * 0.55f);
-    const auto statusArea = content.withTrimmedTop (content.getHeight() * 0.55f);
-
+    // Header title
+    const auto headerArea = bounds.withHeight (56.0f).reduced (20.0f, 10.0f);
     g.setColour (juce::Colour (0xfff0f4f8));
-    g.setFont (juce::FontOptions (42.0f, juce::Font::bold));
-    g.drawText ("ThrowFX", titleArea, juce::Justification::centredBottom, false);
+    g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
+    g.drawText ("ThrowFX", headerArea.withWidth (160.0f), juce::Justification::centredLeft, false);
 
-    g.setColour (juce::Colour (0xff7cc4fa));
-    g.setFont (juce::FontOptions (16.0f, juce::Font::plain));
-    g.drawText (juce::String::fromUTF8 ("Milestone 1 \xe2\x80\x94 Pass-Through Ready"),
-                statusArea.withTrimmedTop (10.0f), juce::Justification::centredTop, false);
+    // Subtle header divider
+    g.setColour (juce::Colour (0xff262e3c));
+    g.drawHorizontalLine (56, 20.0f, bounds.getWidth() - 20.0f);
+
+    // Live input LED indicator
+    if (! ledBounds.isEmpty())
+    {
+        const auto active = smoothedPeak > 0.005f;
+        const auto brightness = std::clamp (smoothedPeak * 1.5f, 0.0f, 1.0f);
+        const auto ledColour = active
+            ? juce::Colour (0xff31d69d).interpolatedWith (juce::Colour (0xfff5d742), std::clamp (smoothedPeak - 0.5f, 0.0f, 1.0f))
+            : juce::Colour (0xff3a4556);
+
+        if (active)
+        {
+            g.setColour (ledColour.withAlpha (0.28f * brightness));
+            g.fillEllipse (ledBounds.expanded (3.0f));
+        }
+        g.setColour (ledColour);
+        g.fillEllipse (ledBounds);
+    }
 }
 
 void ThrowFXAudioProcessorEditor::resized()
 {
+    auto area = getLocalBounds();
+
+    auto header = area.removeFromTop (56).reduced (20, 10);
+    captureButton.setBounds (header.removeFromRight (116).reduced (0, 2));
+    header.removeFromRight (14);
+    bufferLabel.setBounds (header.removeFromRight (160));
+    header.removeFromRight (8);
+
+    const auto ledArea = header.removeFromRight (14);
+    ledBounds = ledArea.toFloat().withSizeKeepingCentre (10.0f, 10.0f);
+
+    auto footer = area.removeFromBottom (40).reduced (20, 8);
+    selectionLabel.setBounds (footer);
+
+    waveformDisplay.setBounds (area.reduced (20, 12));
 }

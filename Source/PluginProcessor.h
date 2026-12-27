@@ -4,7 +4,10 @@
 #include <atomic>
 #include <cmath>
 
-class ThrowFXAudioProcessor final : public juce::AudioProcessor
+#include "Engine/RingBufferCapture.h"
+
+class ThrowFXAudioProcessor final : public juce::AudioProcessor,
+                                    private juce::Timer
 {
 public:
     ThrowFXAudioProcessor();
@@ -36,6 +39,29 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Milestone 2: Capture & Marker API (Message Thread)
+    bool captureLastBuffer();
+    const juce::AudioBuffer<float>& getCapturedAudio() const noexcept { return capturedAudio; }
+    double getCapturedSampleRate() const noexcept { return capturedSampleRate; }
+    bool hasCapturedAudio() const noexcept { return capturedAudio.getNumSamples() > 0; }
+    double getBufferedSeconds() const noexcept { return ringBuffer.getBufferedSeconds(); }
+    float consumeLiveInputPeak() noexcept { return liveInputPeak.exchange (0.0f, std::memory_order_acq_rel); }
+
+    void setMarkerRange (double inNorm, double outNorm);
+    double getInMarkerNorm() const noexcept { return inMarkerNorm; }
+    double getOutMarkerNorm() const noexcept { return outMarkerNorm; }
+    juce::AudioBuffer<float> getSelectedAudioWithMicroFade (double fadeMs = 10.0) const;
+
 private:
+    void timerCallback() override;
+
+    RingBufferCapture ringBuffer;
+    juce::AudioBuffer<float> capturedAudio;
+    double capturedSampleRate = 44100.0;
+    double inMarkerNorm = 0.10;
+    double outMarkerNorm = 0.90;
+
+    std::atomic<float> liveInputPeak { 0.0f };
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessor)
 };

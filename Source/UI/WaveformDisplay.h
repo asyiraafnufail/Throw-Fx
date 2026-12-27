@@ -1,0 +1,69 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+#include <functional>
+
+class WaveformDisplay final : public juce::Component
+{
+public:
+    WaveformDisplay();
+    ~WaveformDisplay() override = default;
+
+    void setAudioData (const juce::AudioBuffer<float>& buffer, double sampleRate);
+    void setMarkers (double inNorm, double outNorm, bool notify = false);
+
+    double getInMarker() const noexcept  { return inMarker; }
+    double getOutMarker() const noexcept { return outMarker; }
+    double getTotalSeconds() const noexcept;
+
+    std::function<void (double, double)> onMarkersChanged;
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent& event) override;
+    void mouseDown (const juce::MouseEvent& event) override;
+    void mouseDrag (const juce::MouseEvent& event) override;
+    void mouseUp (const juce::MouseEvent& event) override;
+
+private:
+    enum class DragTarget
+    {
+        None,
+        InMarker,
+        OutMarker
+    };
+
+    juce::Rectangle<float> getWaveformArea() const noexcept;
+    float normToX (double norm) const noexcept;
+    double xToNorm (float x) const noexcept;
+    double getMinMarkerGap() const noexcept;
+    DragTarget hitTestMarker (juce::Point<float> pos) const noexcept;
+    void rebuildPeaks();
+    void drawChannelWaveform (juce::Graphics& g,
+                              juce::Rectangle<float> area,
+                              const std::vector<float>& minPeaks,
+                              const std::vector<float>& maxPeaks,
+                              juce::Colour colour) const;
+    void drawMarker (juce::Graphics& g,
+                     juce::Rectangle<float> waveArea,
+                     float x,
+                     const juce::String& label,
+                     juce::Colour colour,
+                     bool alignLeft) const;
+
+    juce::AudioBuffer<float> audioData;
+    double currentSampleRate = 44100.0;
+
+    std::vector<float> minPeaksL;
+    std::vector<float> maxPeaksL;
+    std::vector<float> minPeaksR;
+    std::vector<float> maxPeaksR;
+    int cachedWidth = 0;
+
+    double inMarker = 0.10;
+    double outMarker = 0.90;
+    DragTarget activeDrag = DragTarget::None;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformDisplay)
+};

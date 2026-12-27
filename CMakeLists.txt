@@ -37,6 +37,9 @@ target_sources(ThrowFX
         Source/PluginProcessor.h
         Source/PluginEditor.cpp
         Source/PluginEditor.h
+        Source/Engine/RingBufferCapture.h
+        Source/UI/WaveformDisplay.cpp
+        Source/UI/WaveformDisplay.h
 )
 
 target_compile_definitions(ThrowFX

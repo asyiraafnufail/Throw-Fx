@@ -1,14 +1,20 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+#include <algorithm>
+
 ThrowFXAudioProcessor::ThrowFXAudioProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
+    startTimerHz (30);
 }
 
-ThrowFXAudioProcessor::~ThrowFXAudioProcessor() = default;
+ThrowFXAudioProcessor::~ThrowFXAudioProcessor()
+{
+    stopTimer();
+}
 
 const juce::String ThrowFXAudioProcessor::getName() const
 {
@@ -63,7 +69,8 @@ void ThrowFXAudioProcessor::changeProgramName (int index, const juce::String& ne
 
 void ThrowFXAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    juce::ignoreUnused (sampleRate, samplesPerBlock);
+    juce::ignoreUnused (samplesPerBlock);
+    ringBuffer.prepare (sampleRate, 15.0, 4.0);
 }
 
 void ThrowFXAudioProcessor::releaseResources()
@@ -92,9 +99,54 @@ void ThrowFXAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 
     const auto totalNumInputChannels  = getTotalNumInputChannels();
     const auto totalNumOutputChannels = getTotalNumOutputChannels();
+    const auto numSamples = buffer.getNumSamples();
 
     for (auto ch = totalNumInputChannels; ch < totalNumOutputChannels; ++ch)
-        buffer.clear (ch, 0, buffer.getNumSamples());
+        buffer.clear (ch, 0, numSamples);
+
+    if (totalNumInputChannels > 0 && numSamples > 0)
+    {
+        float blockPeak = 0.0f;
+        for (int ch = 0; ch < std::min (2, totalNumInputChannels); ++ch)
+            blockPeak = std::max (blockPeak, buffer.getMagnitude (ch, 0, numSamples));
+
+        auto prevPeak = liveInputPeak.load (std::memory_order_relaxed);
+        if (blockPeak > prevPeak)
+            liveInputPeak.store (blockPeak, std::memory_order_relaxed);
+
+        ringBuffer.push (buffer);
+    }
+}
+
+void ThrowFXAudioProcessor::timerCallback()
+{
+    ringBuffer.drain();
+}
+
+bool ThrowFXAudioProcessor::captureLastBuffer()
+{
+    const bool ok = ringBuffer.captureSnapshot (capturedAudio, capturedSampleRate);
+    if (ok)
+    {
+        inMarkerNorm = std::clamp (inMarkerNorm, 0.0, 0.99);
+        outMarkerNorm = std::clamp (outMarkerNorm, inMarkerNorm + 0.005, 1.0);
+    }
+    return ok;
+}
+
+void ThrowFXAudioProcessor::setMarkerRange (double inNorm, double outNorm)
+{
+    inMarkerNorm = std::clamp (inNorm, 0.0, 0.995);
+    outMarkerNorm = std::clamp (outNorm, inMarkerNorm + 0.005, 1.0);
+}
+
+juce::AudioBuffer<float> ThrowFXAudioProcessor::getSelectedAudioWithMicroFade (double fadeMs) const
+{
+    return RingBufferCapture::extractSelectionWithMicroFade (capturedAudio,
+                                                             capturedSampleRate,
+                                                             inMarkerNorm,
+                                                             outMarkerNorm,
+                                                             fadeMs);
 }
 
 bool ThrowFXAudioProcessor::hasEditor() const
