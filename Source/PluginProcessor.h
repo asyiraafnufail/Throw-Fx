@@ -1,9 +1,11 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 #include <atomic>
 #include <cmath>
 
+#include "Engine/FXProcessor.h"
 #include "Engine/RingBufferCapture.h"
 
 class ThrowFXAudioProcessor final : public juce::AudioProcessor,
@@ -52,8 +54,22 @@ public:
     double getOutMarkerNorm() const noexcept { return outMarkerNorm; }
     juce::AudioBuffer<float> getSelectedAudioWithMicroFade (double fadeMs = 10.0) const;
 
+    // Milestone 3: APVTS, Host BPM & Preview API
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts; }
+    FXParameters getCurrentFXParameters() const noexcept;
+    double getHostBpm() const noexcept { return hostBpm.load (std::memory_order_acquire); }
+
+    void startPreview();
+    void stopPreview() noexcept;
+    bool isPreviewPlaying() const noexcept { return previewPlaying.load (std::memory_order_acquire); }
+    void setMutePassThrough (bool shouldMute) noexcept { mutePassThrough.store (shouldMute, std::memory_order_release); }
+    bool isMutePassThrough() const noexcept { return mutePassThrough.load (std::memory_order_acquire); }
+
 private:
     void timerCallback() override;
+
+    juce::AudioProcessorValueTreeState apvts;
 
     RingBufferCapture ringBuffer;
     juce::AudioBuffer<float> capturedAudio;
@@ -62,6 +78,31 @@ private:
     double outMarkerNorm = 0.90;
 
     std::atomic<float> liveInputPeak { 0.0f };
+    std::atomic<double> hostBpm { 120.0 };
+
+    // Real-time preview engine (separate FXProcessor instance)
+    FXProcessor previewFX;
+    std::array<juce::AudioBuffer<float>, 2> previewBuffers;
+    std::array<std::atomic<int>, 2> previewLengthSamples { 0, 0 };
+    juce::AudioBuffer<float> previewScratchBuffer;
+    std::atomic<int> activePreviewSlot { 0 };
+    std::atomic<bool> previewPlaying { false };
+    std::atomic<bool> previewResetRequested { false };
+    std::atomic<bool> mutePassThrough { false };
+    std::atomic<bool> previewPrepared { false };
+    int previewPlayhead = 0;
+
+    // Cached raw parameter pointers (lock-free read in processBlock)
+    std::atomic<float>* paramDelayTime = nullptr;
+    std::atomic<float>* paramDelayFeedback = nullptr;
+    std::atomic<float>* paramDelayMix = nullptr;
+    std::atomic<float>* paramPingPong = nullptr;
+    std::atomic<float>* paramReverbSize = nullptr;
+    std::atomic<float>* paramReverbDamping = nullptr;
+    std::atomic<float>* paramReverbMix = nullptr;
+    std::atomic<float>* paramLowCut = nullptr;
+    std::atomic<float>* paramHighCut = nullptr;
+    std::atomic<float>* paramWetOnly = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ThrowFXAudioProcessor)
 };
