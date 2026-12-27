@@ -30,12 +30,12 @@ Throw-Fx/
 │   ├── PluginProcessor.h / .cpp      # Capture, BPM host, APVTS (Throw), Raw/FX Preview, State, Presets
 │   ├── PluginEditor.h / .cpp         # UI compact 4 baris (740x430)
 │   ├── Engine/
-│   │   ├── RingBufferCapture.h       # Lock-free circular buffer (15s stereo) + micro-fade 10 ms
+│   │   ├── RingBufferCapture.h       # Lock-free selective REC/STOP buffer (30s stereo) + micro-fade 10 ms
 │   │   ├── FXProcessor.h / .cpp      # Vocal Throw (Echo BPM-sync + Reverb + HPF/LPF + dynamic tail)
 │   │   └── OfflineRenderer.h / .cpp  # Background thread WAV 32-bit float writer
 │   └── UI/
 │       ├── ThrowFXLookAndFeel.h      # Custom minimal dark vector LookAndFeel
-│       └── WaveformDisplay.h / .cpp  # Waveform stereo + marker IN/OUT + Zoom/Pan
+│       └── WaveformDisplay.h / .cpp  # Live preview, click-drag select, IN/OUT markers, Zoom/Pan
 └── docs/
     ├── prd_breakdown_vocal_throw_fx_capture_plugin.md
     └── antigravity_ide_agent_instructions.md

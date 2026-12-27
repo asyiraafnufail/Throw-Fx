@@ -479,7 +479,7 @@ void ThrowFXAudioProcessorEditor::resized()
     header.removeFromLeft (96);
     presetBox.setBounds (header.removeFromLeft (180));
 
-    captureButton.setBounds (header.removeFromRight (84));
+    recordButton.setBounds (header.removeFromRight (76));
     header.removeFromRight (8);
     bufferLabel.setBounds (header.removeFromRight (54));
     header.removeFromRight (4);

@@ -15,8 +15,8 @@ Membangun **ThrowFX** secara iteratif dan matang **satu fitur efek dalam satu wa
 ---
 
 ## 2. Fondasi Inti (Sudah Selesai & Aktif ✅)
-- [x] *Pass-through* audio transparan + *Lock-free Ring Buffer* Capture (15 detik stereo via `juce::AbstractFifo`).
-- [x] Visualisasi waveform vektor stereo (L/R) dengan **Zoom In / Out / Pan** (`-` / `1:1` / `+`, scroll wheel, drag pan) dan marker **`IN` / `OUT`** + micro-fade 10 ms.
+- [x] *Pass-through* audio transparan + perekam selektif **`REC` / `STOP`** (hingga 30 detik stereo, *lock-free* via `juce::AbstractFifo`) dengan tampilan waveform live saat merekam.
+- [x] Visualisasi waveform vektor stereo (L/R) dengan **Click-and-Drag Select** langsung di waveform, fine-tune marker **`IN` / `OUT`**, **Zoom In / Out / Pan** (`-` / `1:1` / `+`, scroll wheel, Right/Shift-drag pan), + micro-fade 10 ms.
 - [x] Preview **tanpa efek (`Raw`)** dan **dengan efek (`Play FX`)** + opsi **`Mute`** pass-through.
 - [x] Background Pre-Render (`OfflineRenderer`, debounce 250 ms, instance DSP terpisah) ke **32-bit float stereo WAV** di `%USERPROFILE%\Documents\ThrowFX_Bounces\` dengan nama unik setelah drag.
 - [x] Tombol **`Drag to Timeline`** langsung ke Playlist FL Studio (`performExternalDragDropOfFiles()` pada Message Thread).
