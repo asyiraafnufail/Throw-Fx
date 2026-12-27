@@ -417,6 +417,148 @@ void ThrowFXAudioProcessor::stopPreview() noexcept
     previewPlaying.store (false, std::memory_order_release);
 }
 
+juce::StringArray ThrowFXAudioProcessor::getPresetNames()
+{
+    return {
+        "Vocal Throw 1/4",
+        "Lush Fade Out",
+        "Pre-Vocal Sweep",
+        "1/16 Stutter Build",
+        "Vinyl Tape Stop",
+        "Deep Wide Chop"
+    };
+}
+
+void ThrowFXAudioProcessor::applyPreset (int presetIndex)
+{
+    auto setParam = [this] (const juce::String& id, float plainValue)
+    {
+        if (auto* param = apvts.getParameter (id))
+        {
+            const auto norm = param->convertTo0to1 (plainValue);
+            param->beginChangeGesture();
+            param->setValueNotifyingHost (norm);
+            param->endChangeGesture();
+        }
+    };
+
+    switch (presetIndex)
+    {
+        case 0: // Vocal Throw 1/4
+            setParam ("mode", 0.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", 0.0f);
+            setParam ("doublerMix", 0.0f);
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 6.0f); // 1/4
+            setParam ("delayFeedback", 0.45f);
+            setParam ("delayMix", 0.65f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.55f);
+            setParam ("reverbDamping", 0.45f);
+            setParam ("reverbMix", 0.35f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 180.0f);
+            setParam ("highCut", 8000.0f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 1: // Lush Fade Out
+            setParam ("mode", 0.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", 0.0f);
+            setParam ("doublerMix", 0.25f);
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 5.0f); // 1/8D
+            setParam ("delayFeedback", 0.58f);
+            setParam ("delayMix", 0.60f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.82f);
+            setParam ("reverbDamping", 0.35f);
+            setParam ("reverbMix", 0.60f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 220.0f);
+            setParam ("highCut", 6000.0f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 2: // Pre-Vocal Sweep
+            setParam ("mode", 2.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", 0.0f);
+            setParam ("doublerMix", 0.0f);
+            setParam ("echoEnabled", 0.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.85f);
+            setParam ("reverbDamping", 0.30f);
+            setParam ("reverbMix", 0.72f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 200.0f);
+            setParam ("highCut", 9000.0f);
+            setParam ("wetOnly", 1.0f);
+            break;
+
+        case 3: // 1/16 Stutter Build
+            setParam ("mode", 1.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", 0.0f);
+            setParam ("doublerMix", 0.15f);
+            setParam ("stutterRate", 1.0f); // 1/16
+            setParam ("stutterRepeats", 6.0f);
+            setParam ("stutterFadeIn", 0.65f);
+            setParam ("echoEnabled", 0.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.45f);
+            setParam ("reverbDamping", 0.50f);
+            setParam ("reverbMix", 0.20f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 220.0f);
+            setParam ("highCut", 10000.0f);
+            setParam ("wetOnly", 0.0f);
+            break;
+
+        case 4: // Vinyl Tape Stop
+            setParam ("mode", 3.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", 0.0f);
+            setParam ("doublerMix", 0.0f);
+            setParam ("tapeStopCurve", 0.60f);
+            setParam ("echoEnabled", 0.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.40f);
+            setParam ("reverbDamping", 0.55f);
+            setParam ("reverbMix", 0.15f);
+            setParam ("filterEnabled", 0.0f);
+            setParam ("wetOnly", 0.0f);
+            break;
+
+        case 5: // Deep Wide Chop
+            setParam ("mode", 0.0f);
+            setParam ("reverse", 0.0f);
+            setParam ("pitchSemitones", -12.0f);
+            setParam ("doublerMix", 0.75f);
+            setParam ("echoEnabled", 1.0f);
+            setParam ("delayTime", 3.0f); // 1/8
+            setParam ("delayFeedback", 0.35f);
+            setParam ("delayMix", 0.45f);
+            setParam ("pingPong", 1.0f);
+            setParam ("reverbEnabled", 1.0f);
+            setParam ("reverbSize", 0.50f);
+            setParam ("reverbDamping", 0.45f);
+            setParam ("reverbMix", 0.30f);
+            setParam ("filterEnabled", 1.0f);
+            setParam ("lowCut", 120.0f);
+            setParam ("highCut", 7500.0f);
+            setParam ("wetOnly", 0.0f);
+            break;
+
+        default:
+            break;
+    }
+}
+
 bool ThrowFXAudioProcessor::hasEditor() const
 {
     return true;

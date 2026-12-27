@@ -67,6 +67,10 @@ public:
     void setMutePassThrough (bool shouldMute) noexcept { mutePassThrough.store (shouldMute, std::memory_order_release); }
     bool isMutePassThrough() const noexcept { return mutePassThrough.load (std::memory_order_acquire); }
 
+    // Presets
+    static juce::StringArray getPresetNames();
+    void applyPreset (int presetIndex);
+
     OfflineRenderer::Status getRenderStatus() const noexcept { return offlineRenderer.getStatus(); }
     juce::File getReadyBounceFile() const { return offlineRenderer.getReadyFile(); }
     void notifyBounceFileDragged() noexcept { offlineRenderer.markCurrentFileDragged(); }

@@ -64,6 +64,7 @@ private:
     void handleCaptureClicked();
     void handlePreviewClicked();
     void handleModeTabClicked (int modeIndex);
+    void handlePresetSelected();
     void updateSelectionInfoLabel();
     void updateRenderStatusUI();
     void updateModeControlStates();
@@ -79,15 +80,19 @@ private:
     ThrowFXAudioProcessor& audioProcessor;
     WaveformDisplay waveformDisplay;
 
-    // Header (4 mode tabs + bpm + capture)
-    std::array<juce::TextButton, 4> modeTabs;
+    // Row 1: Header
+    juce::ComboBox presetBox;
     juce::Label bpmLabel;
     juce::Label bufferLabel;
     juce::TextButton captureButton { "CAPTURE" };
     juce::Rectangle<float> ledBounds;
     float smoothedPeak = 0.0f;
 
-    // Action bar
+    // Row 2: Mode Tabs + All FX toggle
+    std::array<juce::TextButton, 4> modeTabs;
+    juce::ToggleButton allFxToggle { "All FX" };
+
+    // Row 4: Action bar
     juce::Label selectionLabel;
     juce::TextButton previewButton { "Play" };
     juce::ToggleButton mutePassThroughToggle { "Mute" };
@@ -96,14 +101,14 @@ private:
     juce::Label renderStatusLabel;
     DragToTimelineButton dragButton;
 
-    // Voice & mode strip (contextual left + Pitch/Doubler right)
-    juce::Label modeHintLabel;
+    // Controls shared across Simple & All FX views
     juce::Label stutterRateLabel;
     juce::ComboBox stutterRateBox;
     juce::Label stutterRepeatsLabel;
     juce::Slider stutterRepeatsSlider;
     juce::Label stutterFadeInLabel;
     juce::Slider stutterFadeInSlider;
+
     juce::Label tapeCurveLabel;
     juce::Slider tapeCurveSlider;
 
@@ -112,18 +117,20 @@ private:
     juce::Label doublerLabel;
     juce::Slider doublerSlider;
 
-    // FX controls (3 cards)
+    // Echo card
     juce::ToggleButton echoEnabledToggle { "ON" };
     juce::ComboBox delayTimeBox;
     juce::ToggleButton pingPongToggle { "Ping-Pong" };
     juce::Slider delayFeedbackSlider;
     juce::Slider delayMixSlider;
 
+    // Reverb card
     juce::ToggleButton reverbEnabledToggle { "ON" };
     juce::Slider reverbSizeSlider;
     juce::Slider reverbDampingSlider;
     juce::Slider reverbMixSlider;
 
+    // Filter card
     juce::ToggleButton filterEnabledToggle { "ON" };
     juce::Slider lowCutSlider;
     juce::Slider highCutSlider;
@@ -138,11 +145,14 @@ private:
     juce::Label highCutLabel;
 
     // Cached card bounds
+    juce::Rectangle<float> singleCardBounds;
+    juce::String singleCardTitle;
     juce::Rectangle<float> voiceStripBounds;
     juce::Rectangle<float> echoCardBounds;
     juce::Rectangle<float> reverbCardBounds;
     juce::Rectangle<float> filterCardBounds;
     int lastDisplayedMode = -1;
+    bool lastAllFxState = false;
 
     // APVTS attachments
     std::unique_ptr<ButtonAttachment>   reverseAtt;
